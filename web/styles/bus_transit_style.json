@@ -1616,6 +1616,63 @@
         "text-halo-color": "#414953",
         "text-halo-width": 1.1
       }
+    },
+    {
+      "id": "road-number-labels",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "transportation",
+      "minzoom": 8,
+      "filter": [
+        "all",
+        [
+          "has",
+          "ref"
+        ],
+        [
+          "in",
+          "class",
+          "motorway",
+          "trunk",
+          "primary",
+          "secondary",
+          "tertiary"
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "symbol-spacing": 420,
+        "text-field": [
+          "get",
+          "ref"
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          9,
+          12,
+          11,
+          16,
+          12
+        ],
+        "text-rotation-alignment": "map",
+        "text-keep-upright": true
+      },
+      "paint": {
+        "text-color": "#72551a",
+        "text-halo-color": "#fffdf0",
+        "text-halo-width": 2,
+        "text-halo-blur": 0.4
+      }
     }
   ]
 }
