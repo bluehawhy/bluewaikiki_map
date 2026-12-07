@@ -109,7 +109,7 @@ export function createMap({
   let originalRoadPaint = new Map();
   const map = new lib.Map({
     container,
-    style: styleUrl || new URL('./styles/bus_transit_style.json?v=road-defaults-2x-20261112', import.meta.url).href,
+    style: styleUrl || new URL('./styles/bus_transit_style.json?v=jeju-palette-20261207', import.meta.url).href,
     center: [...INITIAL_VIEW.center],
     zoom: INITIAL_VIEW.zoom,
     minZoom: 3,
