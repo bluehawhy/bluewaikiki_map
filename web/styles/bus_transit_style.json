@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "BlueWaikiki Map — Approved Asphalt Road Defaults (2x / 1.5px)",
+  "name": "BlueWaikiki Jeju Warm Terrain Palette",
   "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   "sources": {
     "openmaptiles": {
@@ -14,7 +14,7 @@
       "id": "paper",
       "type": "background",
       "paint": {
-        "background-color": "#F8FAFC"
+        "background-color": "#f7f2d9"
       }
     },
     {
@@ -29,7 +29,7 @@
         "grass"
       ],
       "paint": {
-        "fill-color": "#E9F4EB",
+        "fill-color": "#b8df91",
         "fill-opacity": 0.85
       }
     },
@@ -48,7 +48,7 @@
         "forest"
       ],
       "paint": {
-        "fill-color": "#DDF0DF",
+        "fill-color": "#c9e8a7",
         "fill-opacity": 0.95
       }
     },
@@ -58,7 +58,7 @@
       "source": "openmaptiles",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#BDE8F8"
+        "fill-color": "#79c9ec"
       }
     },
     {
@@ -68,7 +68,7 @@
       "source-layer": "building",
       "minzoom": 13,
       "paint": {
-        "fill-color": "#E7EDF2",
+        "fill-color": "#ead8b6",
         "fill-opacity": [
           "interpolate",
           [
@@ -104,7 +104,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#414953",
+        "line-color": "#cabc99",
         "line-width": [
           "interpolate",
           [
@@ -282,7 +282,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#656C74",
+        "line-color": "#fffdf5",
         "line-width": [
           "interpolate",
           [
@@ -461,7 +461,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#414953",
+        "line-color": "#d89b13",
         "line-width": [
           "interpolate",
           [
@@ -701,7 +701,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#656C74",
+        "line-color": "#ffdc5e",
         "line-width": [
           "interpolate",
           [
@@ -1528,7 +1528,7 @@
         "pedestrian"
       ],
       "paint": {
-        "line-color": "#DBE6E9",
+        "line-color": "#d9cfaa",
         "line-width": [
           "interpolate",
           [
@@ -1581,8 +1581,8 @@
         "text-max-width": 8
       },
       "paint": {
-        "text-color": "#50627B",
-        "text-halo-color": "#F8FAFC",
+        "text-color": "#665a37",
+        "text-halo-color": "#fffdf0",
         "text-halo-width": 1.3,
         "text-opacity": 0.86
       }
@@ -1612,8 +1612,8 @@
         "text-size": 10
       },
       "paint": {
-        "text-color": "#F3F6F8",
-        "text-halo-color": "#414953",
+        "text-color": "#735c2f",
+        "text-halo-color": "#fffdf0",
         "text-halo-width": 1.1
       }
     },
