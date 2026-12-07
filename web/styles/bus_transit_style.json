@@ -1622,7 +1622,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation",
-      "minzoom": 8,
+      "minzoom": 7,
       "filter": [
         "all",
         [
@@ -1630,18 +1630,17 @@
           "ref"
         ],
         [
-          "in",
-          "class",
-          "motorway",
-          "trunk",
-          "primary",
-          "secondary",
-          "tertiary"
+          "!=",
+          [
+            "get",
+            "ref"
+          ],
+          ""
         ]
       ],
       "layout": {
         "symbol-placement": "line",
-        "symbol-spacing": 420,
+        "symbol-spacing": 360,
         "text-field": [
           "get",
           "ref"
