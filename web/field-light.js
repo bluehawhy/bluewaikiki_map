@@ -11,7 +11,7 @@ const bell = (x, width) => Math.exp(-((x / width) ** 2));
 const wrapDist = (x, y) => Math.abs(fract(x - y + .5) - .5);
 
 export function reflectedLight({bearing, pitch}) {
-  const sun = .5 + .5 * Math.cos((bearing - 235) * Math.PI / 180);
+  const sun = .5 + .5 * Math.cos((bearing - 105) * Math.PI / 180);
   const grazing = clamp((pitch - 42) / 35);
   return {warm: .30 + .70 * sun ** 2, scale: .43 + .57 * grazing};
 }
@@ -40,7 +40,7 @@ export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1} = {})
         const texture = .78 + .14 * Math.sin(a * 19 + b * 7) + .08 * Math.sin(a * 53 - b * 10);
         const warmth = clamp(sun * (.12 + glint * .75));
         r = 154 + warmth * 101; g = 195 + warmth * 40; blue = 225 - warmth * 56;
-        alpha = (12 + puddle * 101 + glint * 75 * sun) * texture * strength;
+        alpha = (8 + puddle * 57 + glint * 58 * sun) * texture * strength;
         alpha *= clamp(Math.min(v, 1 - v) * 11);
       } else {
         const ripples = .5 + .5 * Math.sin(b * 8 + .49 * Math.sin(a + t) + .22 * Math.sin(a * 3 - b * 2) + t);

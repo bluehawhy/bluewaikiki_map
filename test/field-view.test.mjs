@@ -10,6 +10,9 @@ class FakeMap {
   easeCalls = [];
   styles = [];
   pitch = 0; bearing = 0; zoom = 14;
+  mouseRotate=false; touchRotate=false;
+  dragRotate={isEnabled:()=>this.mouseRotate,enable:()=>{this.mouseRotate=true;},disable:()=>{this.mouseRotate=false;}};
+  touchZoomRotate={isEnabled:()=>true,enableRotation:()=>{this.touchRotate=true;},disableRotation:()=>{this.touchRotate=false;}};
   light = {anchor:'map', intensity:.2};
   sky = null;
   center = {lng:126.53, lat:33.50};
@@ -45,7 +48,7 @@ test('auto-enter at close zoom; hysteresis and complete style restoration', () =
   map.zoom=17.5;map.fire('zoomend');
   assert.deepEqual(history,[true]);assert.equal(map.pitch,FIELD.pitch);
   assert.equal(map.layers.get('buildings'),'none');
-  assert.equal(map.getPaintProperty('major-roads','line-color'),'#48565f');
+  assert.equal(map.getPaintProperty('major-roads','line-color'),'#424b55');
   assert.equal(map.layers.get(FIELD_BUILDINGS),'visible');
   assert.equal(map.styles[0]['source-layer'],'building');
   map.zoom=17.0;map.fire('zoomend');assert.equal(field.isActive(),true);
@@ -76,7 +79,10 @@ test('walking and rotation follow current bearing, without changing zoom', () =>
   assert.ok(stepToward(map.center,90,-35)[0]<map.center.lng);
   view.walk(35);assert.equal(map.easeCalls.length,0);
   view.enter();
+  assert.ok(map.mouseRotate && map.touchRotate);
   view.turn(18);assert.equal(map.bearing,0);
   const z=map.zoom;view.walk(35);
   assert.equal(map.zoom,z);assert.ok(map.easeCalls.at(-1).center[1]>map.center.lat);
+  view.turn(18);view.resetBearing();assert.equal(map.bearing,0);
+  view.exit();assert.ok(!map.mouseRotate && !map.touchRotate);
 });

@@ -1,23 +1,28 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=20261217';
+import {attachSurfaceLight} from './field-light.js?v=20261217d';
+import {attachFacades} from './field-facades.js?v=20261217d';
+import {showFieldRoadEdges} from './field-roads.js?v=20261217d';
 
-export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 77, stepMetres: 35});
+export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
 const SKY = {
-  'sky-color': '#718faa', 'sky-horizon-blend': .72,
-  'horizon-color': '#f5ddbe', 'horizon-fog-blend': 0, 'atmosphere-blend': .2,
+  'sky-color': '#78b5e9', 'sky-horizon-blend': .72,
+  'horizon-color': '#e5f1fa', 'horizon-fog-blend': 0, 'atmosphere-blend': .12,
 };
-const LIGHT = {anchor: 'viewport', color: '#fff3dc', intensity: .52, position: [1.4, 235, 32]};
+const LIGHT = {anchor: 'map', color: '#fff2db', intensity: .55, position: [1.6, 105, 60]};
 const GROUND = [
-  ['paper', 'background-color', '#dbe1d6'],
-  ['natural-landcover', 'fill-color', '#aec39d'], ['parks', 'fill-color', '#a7c098'],
-  ['water', 'fill-color', '#4a809f'],
-  ['major-roads-border', 'line-color', '#bfc4bf'], ['local-roads-border', 'line-color', '#bfc4bf'],
-  ['major-roads', 'line-color', '#48565f'], ['local-roads', 'line-color', '#657680'],
-  ['road-lane-center-two-way', 'line-color', '#ffd785'],
+  ['paper', 'background-color', '#e5e7dd'],
+  ['natural-landcover', 'fill-color', '#9ebf91'], ['parks', 'fill-color', '#a7c797'],
+  ['water', 'fill-color', '#4d93b7'],
+  ['major-roads-border', 'line-color', '#c5c9c7'], ['local-roads-border', 'line-color', '#c5c9c7'],
+  ['major-roads', 'line-color', '#424b55'], ['local-roads', 'line-color', '#67737d'],
+  ['road-lane-center-two-way', 'line-color', '#ffcf37'],
+  ...['two-way-plus-1','two-way-minus-1','two-way-plus-2','two-way-minus-2',
+    'one-way-four-lanes','one-way-six-lanes-plus','one-way-six-lanes-minus']
+    .map(suffix=>['road-lane-'+suffix,'line-dasharray',[3,2.4]]),
 ];
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const num = (key, fallback) => ['to-number', ['get', key], fallback];
@@ -30,7 +35,7 @@ function addBuildings(map) {
     minzoom: 15, layout: {visibility: 'none'},
     filter: ['!', ['in', ['to-string', ['get', 'hide_3d']], ['literal', ['true', '1']]]],
     paint: {
-      'fill-extrusion-color': ['case', ['has', 'render_height'], '#eddbbc', '#e0d6c0'],
+      'fill-extrusion-color': ['case', ['has', 'render_height'], '#ece5d8', '#dadfe2'],
       'fill-extrusion-base': base,
       'fill-extrusion-height': ['max', ['+', base, 2], num('render_height', 6)],
       'fill-extrusion-opacity': 1,
@@ -51,6 +56,7 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
 
 export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
   let ready = false, active = false, armed = true, view, appearance, reflections = true;
+  const facades = attachFacades(map);
   const light = attachSurfaceLight(map, {onAvailability: onLight});
   function applyStyle() {
     if (!active) return;
@@ -74,9 +80,14 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
       console.warn('Field view atmosphere unavailable:', error);
     }
     light.setActive(reflections);
+    showFieldRoadEdges(map,true);
+    facades.setActive(true);
+    facades.setReflections(reflections);
   }
   function restoreStyle() {
     light.setActive(false);
+    showFieldRoadEdges(map,false);
+    facades.setActive(false);
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'none');
     for (const [id, visibility] of appearance?.visibility || []) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
@@ -96,6 +107,10 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     if (!ready || active) return false;
     const zoom = map.getZoom();
     view = {pitch: map.getPitch(), bearing: map.getBearing()};
+    const touch=map.touchZoomRotate;
+    view.dragRotate=map.dragRotate?.isEnabled?.();
+    map.dragRotate?.enable();
+    if (touch?.isEnabled?.()) touch.enableRotation();
     active = true;
     applyStyle();
     onChange(true);
@@ -109,7 +124,10 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     active = false;
     restoreStyle();
     onChange(false);
-    if (camera) map.easeTo({...view, duration: reducedMotion() ? 0 : 420});
+    if (view.dragRotate===false) map.dragRotate?.disable();
+    // Both map entry points keep pinch zoom but disable twist outside field mode.
+    map.touchZoomRotate?.disableRotation();
+    if (camera) map.easeTo({pitch:view.pitch,bearing:view.bearing,duration: reducedMotion() ? 0 : 420});
     return true;
   }
   function onZoomEnd() {
@@ -125,10 +143,13 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   map.on('zoomend', onZoomEnd);
   return {
     enter, exit, isActive: () => active,
-    toggleLight() {reflections = !reflections; return light.setActive(active && reflections);},
+    toggleLight() {reflections = !reflections; facades.setReflections(reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
       if (active) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
+    },
+    resetBearing() {
+      if (active) map.easeTo({bearing:0,duration:reducedMotion()?0:220});
     },
     walk(metres) {
       if (active) map.easeTo({center: stepToward(map.getCenter(), map.getBearing(), metres),
@@ -137,7 +158,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     destroy() {
       exit({camera:false});
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
-      light.destroy();
+      light.destroy(); facades.destroy();
     },
   };
 }
@@ -149,10 +170,11 @@ export function mountFieldControls(map, mount, onChange) {
       <button type="button" data-field="left" aria-label="왼쪽 보기" title="왼쪽 보기">↶</button>
       <button type="button" data-field="forward" aria-label="앞으로 35미터" title="앞으로 35미터">↑</button>
       <button type="button" data-field="back" aria-label="뒤로 35미터" title="뒤로 35미터">↓</button>
+      <button type="button" data-field="north" aria-label="북쪽으로 정렬" title="북쪽으로 정렬">N</button>
       <button type="button" data-field="right" aria-label="오른쪽 보기" title="오른쪽 보기">↷</button>
     </div>
     <button class="field-light-toggle" type="button" aria-pressed="false" hidden>반사 끄기</button>
-    <small class="field-caption" hidden>지도 데이터 기반 3D · 건물 높이는 추정값일 수 있음</small>`;
+    <small class="field-caption" hidden>두 손가락 또는 우클릭 드래그로 회전 · 차선·창문은 지도 기반 연출</small>`;
   const toggle = mount.querySelector('.field-toggle');
   const panel = mount.querySelector('.field-tools');
   const caption = mount.querySelector('.field-caption');
@@ -176,6 +198,7 @@ export function mountFieldControls(map, mount, onChange) {
   panel.addEventListener('click', ({target}) => {
     const cmd = target.closest('button')?.dataset.field;
     if (cmd === 'left' || cmd === 'right') field.turn(cmd === 'left' ? -18 : 18);
+    if (cmd === 'north') field.resetBearing();
     if (cmd === 'forward' || cmd === 'back') field.walk(cmd === 'forward' ? FIELD.stepMetres : -FIELD.stepMetres);
   });
   map.getContainer().addEventListener('keydown', event => {

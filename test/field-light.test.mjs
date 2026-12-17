@@ -4,16 +4,16 @@ import {attachSurfaceLight, reflectionImage, reflectedLight} from '../web/field-
 
 test('warm sun responds to camera bearing and increases at grazing pitch', () => {
   // 목적/방법: 고정된 화면 필터 대신 카메라와 해의 방향에 따른 강도를 수치로 확인.
-  const front = reflectedLight({bearing:235,pitch:77});
-  const back = reflectedLight({bearing:55,pitch:77});
+  const front = reflectedLight({bearing:105,pitch:77});
+  const back = reflectedLight({bearing:285,pitch:77});
   assert.ok(front.warm > back.warm);
-  assert.ok(front.scale > reflectedLight({bearing:235,pitch:0}).scale);
+  assert.ok(front.scale > reflectedLight({bearing:105,pitch:0}).scale);
 });
 test('road sheen is bounded; moving water repeats seamlessly in time', () => {
   // 목적/방법: 젖은 도로는 불투명한 띠를 만들지 않고, 물결만 시간에 따라 변하는지 픽셀 검사.
   const road = reflectionImage('road');
   for (let x=0; x<road.width; x++) assert.equal(road.data[x*4+3],0);
-  assert.ok(road.data.some((n,i)=>i%4===3 && n>60));
+  assert.ok(road.data.some((n,i)=>i%4===3 && n>35));
   assert.deepEqual(road,reflectionImage('road',.4));
   const calm = reflectionImage('water',0);
   assert.deepEqual(calm,reflectionImage('water',1));
