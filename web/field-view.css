@@ -18,12 +18,14 @@
 .field-caption {max-width:210px; text-align:right; line-height:1.3; color:#2f5148; background:#ffffffec; border-radius:6px; padding:4px 6px; font-size:10px}
 .trip .field-ui {bottom:108px}
 @media(max-width:650px) {
-  .trip .field-ui {top:max(64px, calc(env(safe-area-inset-top) + 60px)); bottom:auto; right:10px}
+  .trip .field-ui {top:max(80px, calc(env(safe-area-inset-top) + 74px)); bottom:auto; right:10px}
   .field-ui {right:12px; bottom:82px}
   .field-ui button {min-height:43px; min-width:43px}
+  .trip.field-on .trip-panel {height:min(30dvh, 245px)}
+  .trip.field-on .trip-attribution {bottom:calc(min(30dvh, 245px) + max(22px, env(safe-area-inset-bottom)) + 3px)}
 }
 @media(max-height:450px) and (max-width:800px) {
-  .trip .field-ui {top:59px}
+  .trip .field-ui {top:77px}
   .field-ui {bottom:60px}
   .field-caption {display:none}
 }

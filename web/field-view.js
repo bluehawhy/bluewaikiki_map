@@ -149,6 +149,7 @@ export function mountFieldControls(map, mount, onChange) {
   const caption = mount.querySelector('.field-caption');
   const field = attachFieldView(map, {onChange(active) {
     if (!active && panel.contains(document.activeElement)) toggle.focus();
+    mount.parentElement?.classList.toggle('field-on', active);
     toggle.textContent = active ? '현장 나가기' : '3D 현장';
     toggle.setAttribute('aria-pressed', String(active));
     panel.hidden = !active;
