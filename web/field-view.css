@@ -32,3 +32,61 @@
 
 .field-ui .field-light-toggle {min-height:33px; font-size:11px; background:#223e46; border-color:#41616b; color:#ecf6f6}
 .field-ui .field-light-toggle[aria-pressed="false"] {color:#51676a; background:#fff}
+
+/* Field view has its own streetscape chrome; keep the original flat map UI. */
+.field-place {display:grid; gap:2px; padding:9px 11px; border-radius:10px;
+  color:#f7f3e8; background:#19242be8; border:1px solid #ffffff31; text-align:right;}
+.field-place strong {font-size:14px}
+.field-place span {font-size:10px; color:#e3c899}
+.field-on .field-ui button {background:#172630ed; border-color:#b9cbd050; color:#faf7ee;
+  box-shadow:0 3px 12px #13212c3d;}
+.field-on .field-ui .field-toggle[aria-pressed="true"] {background:#fbf8ec; color:#192a36; border-color:#f1edde}
+.field-on .field-ui .field-light-toggle[aria-pressed="false"] {color:#d9dfe3; background:#344149}
+.field-on .field-ui .field-caption {color:#eef5fa; background:#182732dc; max-width:235px}
+.map-page.field-on .map-status-panel {visibility:hidden}
+.map-page.field-on .map-heading {background:#172630ed;color:#f8f4eb;border-color:#aabbca88}
+.map-page.field-on .map-brand span:not(.map-brand__symbol) {color:#ced9df}
+.map-page.field-on .map-heading a {background:#263842;color:#fbf6ec}
+@media(max-width:650px) {
+  .field-on .field-ui {gap:5px}
+  .field-on .field-place {padding:6px 9px}
+  .map-page.field-on .field-ui {bottom:max(36px, calc(env(safe-area-inset-bottom) + 31px))}
+}
+@media(max-height:450px) and (max-width:800px) {
+  .field-place {display:none}
+}
+.map-page.field-on .map-brand strong {color:#f7f4eb}
+
+.field-material-tools {display:flex; gap:5px}
+.field-ui .field-road-view {min-height:33px; font-size:11px}
+
+.field-trip-toggle {display:none}
+@media(max-width:650px) {
+  .trip.field-on:not(.field-list-open) .trip-panel {display:none}
+  .trip.field-on:not(.field-list-open) .trip-attribution {bottom:max(34px, calc(env(safe-area-inset-bottom) + 25px))}
+  .trip.field-on .field-trip-toggle:not([hidden]) {
+    display:block; position:absolute; z-index:5; left:12px;
+    bottom:max(44px, calc(env(safe-area-inset-bottom) + 37px));
+    min-height:43px; padding:0 10px; border-radius:10px; border:1px solid #c7d1d366;
+    background:#172630ed; color:#faf7ee; font:inherit; font-size:12px;
+  }
+  .trip.field-on.field-list-open .field-trip-toggle:not([hidden]) {
+    bottom:calc(min(30dvh, 245px) + max(48px, env(safe-area-inset-bottom) + 38px));
+  }
+}
+@media(max-width:650px) {
+  .map-page.field-on .field-ui {bottom:max(66px, calc(env(safe-area-inset-bottom) + 61px))}
+  .trip.field-on:not(.field-list-open) .field-trip-toggle:not([hidden]) {
+    bottom:max(125px, calc(env(safe-area-inset-bottom) + 117px));
+  }
+}
+@media(max-width:380px) {
+  .map-page.field-on .map-heading a {
+    min-width:0; max-width:82px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+  .map-page.field-on .map-heading {gap:5px;padding-left:10px;padding-right:7px}
+  .map-page.field-on .map-brand {min-width:0}
+  .map-page.field-on .map-brand span:not(.map-brand__symbol) {
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+  }
+}

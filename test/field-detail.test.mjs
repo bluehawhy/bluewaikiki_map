@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {facadeWindows,glassPaint} from '../web/field-facades.js';
-import {FIELD_EDGES,shoulderGap,showFieldRoadEdges} from '../web/field-roads.js';
+import {STREET,metricStroke,roadProfile,showFieldRoads} from '../web/field-roads.js';
+import {streetFurniture,streetShadows,streetCamera} from '../web/field-streetscape.js';
 
 const box=[[126.52,33.50],[126.5202,33.50],[126.5202,33.5002],[126.52,33.5002],[126.52,33.50]];
 const center={lng:126.52,lat:33.50};
@@ -26,19 +27,58 @@ test('windows deduplicate tile copies, skip far/low buildings and enforce device
   assert.notDeepEqual(glassPaint(0,true),glassPaint(90,true));
   assert.equal(glassPaint(0,false).at(2),'#345064');
 });
-test('shoulder paint preserves road width expression and sits below lane marks',()=>{
-  // 목적/방법: 확대 단계, 아스팔트 원본 필터, 레이어 순서 및 종료 복구 검증.
-  const width=['interpolate',['linear'],['zoom'],17,['*',4,2],19,20];
-  assert.deepEqual(shoulderGap(width),['interpolate',['linear'],['zoom'],17,['*',['*',4,2],.79],19,['*',20,.79]]);
-  let layer,before,visibility;
-  const road={id:'major-roads',source:'osm','source-layer':'transportation',filter:['in','class','primary']};
-  const map={getLayer:id=>id===FIELD_EDGES?layer:id==='road-lane-center-two-way',
-    getStyle:()=>({layers:[road]}),getSource:()=>true,getPaintProperty:()=>width,
-    addLayer:(arg,id)=>{layer=arg;before=id;},setLayoutProperty:(id,k,v)=>visibility=v};
-  showFieldRoadEdges(map,true);
-  assert.equal(before,'road-lane-center-two-way');
-  assert.deepEqual(layer.filter,road.filter);
-  assert.equal(visibility,'visible');
-  showFieldRoadEdges(map,false);
-  assert.equal(visibility,'none');
+test('street widths follow metric cross-sections, not 2D width settings',()=>{
+  // 목적/방법: 대로·일방·골목·램프와 실차선 태그를 비교하고 확대당 실제 폭 비율을 확인.
+  const wide=roadProfile({class:'primary'});
+  const one=roadProfile({class:'primary',oneway:1});
+  assert.equal(wide.lanes,6);assert.equal(wide.asphalt,21.4);assert.equal(wide.sidewalk,3.1);
+  assert.equal(one.lanes,3);assert.ok(one.asphalt<wide.asphalt);
+  assert.equal(roadProfile({class:'primary',lanes:'4'}).lanes,4);
+  assert.equal(roadProfile({class:'motorway',ramp:1}).lanes,1);
+  assert.ok(roadProfile({class:'residential'}).asphalt<wide.asphalt);
+  assert.equal(roadProfile({class:'primary',brunnel:'tunnel'}),null);
+  const metric=metricStroke(21.4);
+  assert.equal(metric[6][1]/metric[4][1],64);
+});
+test('curbs and continuous asphalt are ordered below lane paint',()=>{
+  // 목적/방법: 실제 MapLibre 레이어 사양을 모의해 보도-차도-차선 순서와 평면 복귀를 검사.
+  const all=new Map();
+  const before=[];
+  const map={getLayer:id=>all.get(id)||id==='road-lane-center-two-way',getStyle:()=>({}),
+    getSource:()=>true,addLayer:(layer,id)=>{all.set(layer.id,layer);before.push(id);},
+    setLayoutProperty:(id,k,v)=>{all.get(id).layout[k]=v;}};
+  assert.equal(showFieldRoads(map,true),true);
+  assert.deepEqual([...all.keys()].slice(0,5),Object.values(STREET));
+  assert.ok([...all.values()].every(l=>l.layout.visibility==='visible' && l['source-layer']==='transportation'));
+  assert.ok(before.every(x=>x==='road-lane-center-two-way'));
+  assert.equal(showFieldRoads(map,false),false);
+  assert.ok([...all.values()].every(l=>l.layout.visibility==='none'));
+});
+test('furniture is bounded and avoids streets and tunnel inputs',()=>{
+  // 목적/방법: 동일한 도로를 중복 입력해 가로등 예산을 검사하고 터널에는 설치하지 않음.
+  const roads=[{geometry:{type:'LineString',coordinates:[[126.519,33.5],[126.522,33.5]]},properties:{class:'primary'}}];
+  const graph=streetFurniture(roads,[],center,{limit:2});
+  assert.equal(graph.features.length,8);
+  assert.ok(graph.features.every(f=>f.geometry.coordinates[0].every(([x,y])=>Math.abs(y-center.lat)*111195>10)));
+  assert.equal(streetFurniture([{...roads[0],properties:{class:'primary',brunnel:'tunnel'}}],[],center).features.length,0);
+});
+
+test('morning shade is swept west from real footprints and bounded',()=>{
+  // 목적/방법: 중복 및 공중 구조물 그림자는 제외하고, 지상 건물 투영 방향을 비교.
+  const a=square(box,13,0);
+  const result=streetShadows([a,a,square(box,18,7)],center,3);
+  assert.equal(result.features.length,1);
+  const ring=result.features[0].geometry.coordinates[0];
+  assert.ok(Math.min(...ring.map(p=>p[0]))<box[0][0]);
+  assert.equal(Math.max(...ring.map(p=>p[0])),box[1][0]);
+});
+
+test('road camera aligns to nearby surface roads and keeps the forward heading',()=>{
+  // 목적/방법: 가까운 대로에서 동서 방향 유지, 먼 도로와 터널에선 이동하지 않음.
+  const road={geometry:{type:'LineString',coordinates:[[126.519,33.5],[126.522,33.5]]},properties:{class:'primary'}};
+  const start={lng:126.52,lat:33.5001};
+  assert.equal(streetCamera([road],start,88).bearing,90);
+  assert.equal(streetCamera([road],start,-100).bearing,-90);
+  assert.equal(streetCamera([road],{lng:126,lat:33.5},90),undefined);
+  assert.equal(streetCamera([{...road,properties:{class:'primary',brunnel:'tunnel'}}],start,88),undefined);
 });

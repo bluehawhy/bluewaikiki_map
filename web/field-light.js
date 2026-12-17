@@ -66,6 +66,7 @@ export function attachSurfaceLight(map, {
   cancel = id => globalThis.cancelAnimationFrame?.(id),
   media = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'),
   doc = globalThis.document,
+  sourceLayers = SOURCE_LAYERS, beforeLane = FIRST_LANE,
   onAvailability = () => {},
 } = {}) {
   let active = false, installed = [], ticket, last = -Infinity;
@@ -108,7 +109,7 @@ export function attachSurfaceLight(map, {
     const style = map.getStyle();
     const layers = style?.layers || [];
     const enabled = [];
-    for (const originalId of SOURCE_LAYERS) {
+    for (const originalId of sourceLayers) {
       const idx = layers.findIndex(s => s.id === originalId);
       if (idx < 0) continue;
       const original = layers[idx];
@@ -124,7 +125,7 @@ export function attachSurfaceLight(map, {
           'line-width':map.getPaintProperty(originalId,'line-width') ?? 4,
           'line-opacity':originalId === 'major-roads' ? .87 : .69,
         };
-        const before = water ? layers[idx + 1]?.id : layers.find(s => s.id === FIRST_LANE)?.id;
+        const before = water ? layers[idx + 1]?.id : layers.find(s => s.id === beforeLane)?.id;
         map.addLayer({
           id, type: original.type, source: original.source,
           ...(original['source-layer'] && {'source-layer':original['source-layer']}),

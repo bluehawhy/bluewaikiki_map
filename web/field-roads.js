@@ -1,22 +1,85 @@
-// Keep center / divider strokes from the map's original one-way and road-class
-// filters. Road shoulders follow the very same width expression as asphalt.
-export const FIELD_EDGES='bw-field-road-edges';
-const ROAD='major-roads';
-export const shoulderGap = width =>
-  Array.isArray(width) && width[0]==='interpolate'
-    ? width.map((v,i)=>i>=4 && i%2===0 ? ['*',v,.79] : v)
-    : typeof width==='number' ? width*.79 : 4;
+// Street cross-section adapted from the approach in LastTransfer's city-tiles:
+// sidewalks below a continuous asphalt surface, then paint. All dimensions
+// below are approximate metres, not per-zoom pixel multipliers of the 2D map.
+export const STREET = Object.freeze({sidewalk:'bw-street-sidewalk',curb:'bw-street-curb',
+  asphalt:'bw-street-asphalt',edge:'bw-street-edge',center:'bw-street-center'});
+const cls=['get','class'];
+const MAJOR=['motorway','trunk','primary','secondary','tertiary'];
+const STREET_CLASSES=[...MAJOR,'minor','residential','service','living_street'];
+const inClasses=values=>['in',cls,['literal',values]];
+const oneway=['any',['!=',['to-number',['get','oneway'],0],0],['in',['to-string',['get','oneway']],['literal',['yes','true']]]];
+const ramp=['any',['==',['to-number',['get','ramp'],0],1],['in',['to-string',['get','subclass']],['literal',['motorway_link','trunk_link','primary_link','secondary_link','tertiary_link']]]];
+const reported=['to-number',['get','lanes'],0];
+const major=inClasses(MAJOR);
+const lanes=['case', ['>', reported,0],['max',1,['min',8,['round',reported]]],ramp,1,
+  inClasses(['motorway','trunk','primary']),['case',oneway,3,6],
+  inClasses(['secondary','tertiary']),['case',oneway,2,4],
+  ['case',oneway,1,2]];
+const laneWidth=['case',major,3.25,inClasses(['service']),2.55,2.85];
+const edgeSpace=['case',major,.95,.47];
+const roadWidth=['+', ['*',lanes,laneWidth],['*',2,edgeSpace]];
+const sidewalkExtra=['case',ramp,0,inClasses(['motorway']),.55,major,3.1,inClasses(['service']),.65,1.55];
+const roadFilter=['all',['has','class'],inClasses(STREET_CLASSES),
+  ['!=',['to-string',['get','brunnel']],'tunnel']];
+const pxPerMetre16 = 512 * 2**16 / (40075016.6856 * Math.cos(35*Math.PI/180));
+export const METRIC_ZOOM = Object.freeze({start:16,end:22});
+export const metricStroke = metres=>['interpolate',['exponential',2],['zoom'],
+  METRIC_ZOOM.start,['*',pxPerMetre16,metres],METRIC_ZOOM.end,['*',pxPerMetre16*64,metres]];
+export const FLAT_STREET_LAYERS=[
+  'major-roads','major-roads-border','local-roads','local-roads-border',
+  'road-lane-center-two-way','road-lane-two-way-plus-1','road-lane-two-way-minus-1',
+  'road-lane-two-way-plus-2','road-lane-two-way-minus-2','road-lane-one-way-four-lanes',
+  'road-lane-one-way-six-lanes-plus','road-lane-one-way-six-lanes-minus',
+];
+const divisions=Array.from({length:7},(_,k)=>k+1);
+const dashId=n=>'bw-street-divider-'+n;
+const ids=[...Object.values(STREET),...divisions.map(dashId)];
 
-export function showFieldRoadEdges(map, active) {
-  if (active && !map.getLayer(FIELD_EDGES)) {
-    const road=map.getStyle?.().layers?.find(l=>l.id===ROAD);
-    if (!road || !map.getSource(road.source)) return;
-    map.addLayer({id:FIELD_EDGES,type:'line',source:road.source,'source-layer':road['source-layer'],
-      filter:road.filter,minzoom:16.5,layout:{visibility:'none','line-cap':'butt','line-join':'round'},
-      paint:{'line-gap-width':shoulderGap(map.getPaintProperty(ROAD,'line-width')),
-        'line-width':['interpolate',['linear'],['zoom'],16.5,.65,18,1.25,20,1.75],
-        'line-color':'#ebe9de','line-opacity':.84},
-    },map.getLayer('road-lane-center-two-way')?'road-lane-center-two-way':undefined);
+export function streetDesign() {
+  const line=(id,paint,condition,round=false)=>({
+    id,type:'line',source:'openmaptiles','source-layer':'transportation',
+    filter:condition?['all',roadFilter,condition]:roadFilter,minzoom:16.5,
+    layout:{visibility:'none','line-cap':round?'round':'butt','line-join':'round'},paint,
+  });
+  const width=(amt,col)=>({'line-width':metricStroke(amt),'line-color':col});
+  const centerIndex=['ceil',['/',lanes,2]];
+  const centerWidth=['match',cls,'motorway',.22,'trunk',.20,.18];
+  return [
+    line(STREET.sidewalk,width(['+',roadWidth,['*',2,sidewalkExtra]],'#acada5'),null,true),
+    line(STREET.curb,width(['+',roadWidth,.48],'#d0d0c4'),null,true),
+    line(STREET.asphalt,width(roadWidth,['match',cls,'service','#585e61','minor','#4a5055',
+      'residential','#4c5359','#343b43']),null,true),
+    line(STREET.edge,{...width(.16,'#f6f3e8'),'line-gap-width':metricStroke(['-',roadWidth,.76]),'line-opacity':.90},
+      ['all',major,['!',ramp]]),
+    line(STREET.center,{...width(centerWidth,'#f4bf44'),'line-offset':metricStroke(['*',['-',centerIndex,['/',lanes,2]],laneWidth])},['all',major,['!',oneway],['>=',lanes,2]]),
+    ...divisions.map(i=>line(dashId(i),{
+      ...width(.15,'#fcfcf8'),
+      'line-offset':metricStroke(['*',['-',i,['/',lanes,2]],laneWidth]),
+      'line-dasharray':[24,37], 'line-opacity':.94,
+    },['all',major,['>',lanes,i],['any',oneway,['!=',i,centerIndex]]])),
+  ];
+}
+
+// JS equivalent for street furniture. Kept here next to the paint equations.
+export function roadProfile(props={}) {
+  const type=props.class;
+  if (!STREET_CLASSES.includes(type) || props.brunnel==='tunnel') return null;
+  const multi=MAJOR.includes(type);
+  const one=Number(props.oneway||0)!==0 && Number.isFinite(Number(props.oneway)) || /^(yes|true)$/.test(props.oneway);
+  const link=Number(props.ramp)===1 || /^(motorway|trunk|primary|secondary|tertiary)_link$/.test(props.subclass);
+  const measured=Number(props.lanes);
+  const count=measured>0?Math.max(1,Math.min(8,Math.round(measured))):link?1:
+    ['motorway','trunk','primary'].includes(type)?(one?3:6):multi?(one?2:4):(one?1:2);
+  return {lanes:count,asphalt:count*(multi?3.25:type==='service'?2.55:2.85)+(multi?1.9:.94),
+    sidewalk:link?0:type==='motorway'?.55:multi?3.1:type==='service'?.65:1.55};
+}
+
+export function showFieldRoads(map,active) {
+  if (active && !map.getLayer(STREET.asphalt)) {
+    if (!map.getStyle || !map.getSource('openmaptiles')) return false;
+    const before=map.getLayer('road-lane-center-two-way')?'road-lane-center-two-way':undefined;
+    for(const layer of streetDesign()) if (!map.getLayer(layer.id)) map.addLayer(layer,before);
   }
-  if (map.getLayer(FIELD_EDGES)) map.setLayoutProperty(FIELD_EDGES,'visibility',active?'visible':'none');
+  for(const id of ids) if(map.getLayer(id)) map.setLayoutProperty(id,'visibility',active?'visible':'none');
+  return active && !!map.getLayer(STREET.asphalt);
 }

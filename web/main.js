@@ -1,6 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=field-20261217d';
-import {mountFieldControls} from './field-view.js?v=20261217d';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=field-20261217e';
+import {mountFieldControls} from './field-view.js?v=20261217e';
 
 const status = document.getElementById('map-status');
 const dot = document.getElementById('map-dot');
@@ -228,7 +228,7 @@ try {
   document.getElementById('zoom-out').addEventListener('click', controller.zoomOut);
   const field = mountFieldControls(controller.map, document.getElementById('field-ui'), enabled => {
     controller.setFieldEnabled(enabled);
-    if (enabled) updateStatus('3D 현장 시점 · 확대를 줄이거나 현장 나가기를 누르면 돌아갑니다.', 'ready');
+    if (enabled) updateStatus('3D 현장 · 화면을 돌려 도로와 건물을 둘러보세요.', 'ready');
     else updateModeButton(controller.is3DEnabled());
   });
   document.getElementById('reset-view').addEventListener('click', () => {

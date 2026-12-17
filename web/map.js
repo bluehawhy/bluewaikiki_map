@@ -1,6 +1,5 @@
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
 import {attachFeatureInspector} from './feature-inspector.js?v=20261217';
-import {FIELD_EDGES,shoulderGap} from './field-roads.js?v=20261217d';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
   zoom: 14,
@@ -189,13 +188,6 @@ export function createMap({
       if (original === undefined) return;
       const paint = scaledPaint(original, factor);
       map.setPaintProperty(id, property, paint);
-      // Keep the wet-road overlay inside the asphalt when a user changes width.
-      if (id === 'major-roads' && property === 'line-width' && map.getLayer(FIELD_EDGES)) {
-        map.setPaintProperty(FIELD_EDGES,'line-gap-width',shoulderGap(paint));
-      }
-      if (property === 'line-width' && map.getLayer('bw-light-' + id)) {
-        map.setPaintProperty('bw-light-' + id, property, paint);
-      }
     }
     for (const id of ROAD_SURFACE_IDS) {
       apply(id, 'line-width', roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road);

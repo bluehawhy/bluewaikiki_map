@@ -1,10 +1,11 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=20261217d';
-import {attachFacades} from './field-facades.js?v=20261217d';
-import {showFieldRoadEdges} from './field-roads.js?v=20261217d';
+import {attachSurfaceLight} from './field-light.js?v=street-20261217e';
+import {attachFacades} from './field-facades.js?v=street-20261217e';
+import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217e';
+import {attachStreetscape} from './field-streetscape.js?v=street-20261217e';
 
-export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, stepMetres: 35});
+export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, streetZoom: 18.5, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
@@ -14,15 +15,9 @@ const SKY = {
 };
 const LIGHT = {anchor: 'map', color: '#fff2db', intensity: .55, position: [1.6, 105, 60]};
 const GROUND = [
-  ['paper', 'background-color', '#e5e7dd'],
-  ['natural-landcover', 'fill-color', '#9ebf91'], ['parks', 'fill-color', '#a7c797'],
-  ['water', 'fill-color', '#4d93b7'],
-  ['major-roads-border', 'line-color', '#c5c9c7'], ['local-roads-border', 'line-color', '#c5c9c7'],
-  ['major-roads', 'line-color', '#424b55'], ['local-roads', 'line-color', '#67737d'],
-  ['road-lane-center-two-way', 'line-color', '#ffcf37'],
-  ...['two-way-plus-1','two-way-minus-1','two-way-plus-2','two-way-minus-2',
-    'one-way-four-lanes','one-way-six-lanes-plus','one-way-six-lanes-minus']
-    .map(suffix=>['road-lane-'+suffix,'line-dasharray',[3,2.4]]),
+  ['paper', 'background-color', '#c5c8c4'],
+  ['natural-landcover', 'fill-color', '#8eb18c'], ['parks', 'fill-color', '#80ab83'],
+  ['water', 'fill-color', '#478caa'],
 ];
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const num = (key, fallback) => ['to-number', ['get', key], fallback];
@@ -35,7 +30,8 @@ function addBuildings(map) {
     minzoom: 15, layout: {visibility: 'none'},
     filter: ['!', ['in', ['to-string', ['get', 'hide_3d']], ['literal', ['true', '1']]]],
     paint: {
-      'fill-extrusion-color': ['case', ['has', 'render_height'], '#ece5d8', '#dadfe2'],
+      'fill-extrusion-color': ['interpolate',['linear'],num('render_height',6),0,'#bdb9b2',
+        10,'#d2c7b6',25,'#bfced1',54,'#aebfc6',110,'#c7cdd2'],
       'fill-extrusion-base': base,
       'fill-extrusion-height': ['max', ['+', base, 2], num('render_height', 6)],
       'fill-extrusion-opacity': 1,
@@ -57,12 +53,14 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
 export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
   let ready = false, active = false, armed = true, view, appearance, reflections = true;
   const facades = attachFacades(map);
-  const light = attachSurfaceLight(map, {onAvailability: onLight});
+  const streetscape = attachStreetscape(map);
+  const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
   function applyStyle() {
     if (!active) return;
     addBuildings(map);
+    const streets = showFieldRoads(map,true);
     const visibility = new Map();
-    for (const id of flatLayers) {
+    for (const id of streets ? [...flatLayers,...FLAT_STREET_LAYERS] : flatLayers) {
       if (!map.getLayer(id)) continue;
       visibility.set(id, map.getLayoutProperty(id, 'visibility') || 'visible');
       map.setLayoutProperty(id, 'visibility', 'none');
@@ -80,13 +78,14 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
       console.warn('Field view atmosphere unavailable:', error);
     }
     light.setActive(reflections);
-    showFieldRoadEdges(map,true);
+    streetscape.setActive(streets);
     facades.setActive(true);
     facades.setReflections(reflections);
   }
   function restoreStyle() {
     light.setActive(false);
-    showFieldRoadEdges(map,false);
+    showFieldRoads(map,false);
+    streetscape.setActive(false);
     facades.setActive(false);
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'none');
     for (const [id, visibility] of appearance?.visibility || []) {
@@ -106,7 +105,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   function enter() {
     if (!ready || active) return false;
     const zoom = map.getZoom();
-    view = {pitch: map.getPitch(), bearing: map.getBearing()};
+    view = {pitch: map.getPitch(), bearing: map.getBearing(),zoom};
     const touch=map.touchZoomRotate;
     view.dragRotate=map.dragRotate?.isEnabled?.();
     map.dragRotate?.enable();
@@ -114,7 +113,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     active = true;
     applyStyle();
     onChange(true);
-    map.easeTo({pitch: FIELD.pitch, zoom: Math.max(zoom, FIELD.enterZoom),
+    map.easeTo({pitch: FIELD.pitch, zoom: Math.max(zoom, FIELD.streetZoom),
       bearing: Math.abs(view.bearing) > .1 ? view.bearing : -18, duration: reducedMotion() ? 0 : 540});
     return true;
   }
@@ -127,7 +126,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     if (view.dragRotate===false) map.dragRotate?.disable();
     // Both map entry points keep pinch zoom but disable twist outside field mode.
     map.touchZoomRotate?.disableRotation();
-    if (camera) map.easeTo({pitch:view.pitch,bearing:view.bearing,duration: reducedMotion() ? 0 : 420});
+    if (camera) map.easeTo({pitch:view.pitch,bearing:view.bearing,...(manual && {zoom:view.zoom}),duration: reducedMotion() ? 0 : 420});
     return true;
   }
   function onZoomEnd() {
@@ -143,6 +142,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   map.on('zoomend', onZoomEnd);
   return {
     enter, exit, isActive: () => active,
+    followRoad:streetscape.lookDownRoad,
     toggleLight() {reflections = !reflections; facades.setReflections(reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
@@ -158,7 +158,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     destroy() {
       exit({camera:false});
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
-      light.destroy(); facades.destroy();
+      light.destroy(); facades.destroy(); streetscape.destroy();
     },
   };
 }
@@ -166,6 +166,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
 export function mountFieldControls(map, mount, onChange) {
   if (!mount) return attachFieldView(map, {onChange});
   mount.innerHTML = `<button class="field-toggle" type="button" aria-pressed="false" disabled>3D 현장</button>
+    <div class="field-place" hidden><strong>3D 현장</strong><span>맑은 아침 · 거리 보기</span></div>
     <div class="field-tools" hidden role="group" aria-label="현장 시점 이동">
       <button type="button" data-field="left" aria-label="왼쪽 보기" title="왼쪽 보기">↶</button>
       <button type="button" data-field="forward" aria-label="앞으로 35미터" title="앞으로 35미터">↑</button>
@@ -173,28 +174,40 @@ export function mountFieldControls(map, mount, onChange) {
       <button type="button" data-field="north" aria-label="북쪽으로 정렬" title="북쪽으로 정렬">N</button>
       <button type="button" data-field="right" aria-label="오른쪽 보기" title="오른쪽 보기">↷</button>
     </div>
-    <button class="field-light-toggle" type="button" aria-pressed="false" hidden>반사 끄기</button>
-    <small class="field-caption" hidden>두 손가락 또는 우클릭 드래그로 회전 · 차선·창문은 지도 기반 연출</small>`;
+    <div class="field-material-tools" hidden>
+      <button class="field-road-view" type="button" title="가까운 지상 도로 방향으로 정렬">도로 방향</button>
+      <button class="field-light-toggle" type="button" aria-pressed="false">반사 끄기</button>
+    </div>
+    <small class="field-caption" aria-live="polite" hidden>두 손가락 / 우클릭 드래그로 회전 · 시설은 지도 기반 연출</small>`;
   const toggle = mount.querySelector('.field-toggle');
   const panel = mount.querySelector('.field-tools');
   const caption = mount.querySelector('.field-caption');
+  const place = mount.querySelector('.field-place');
   const lightToggle = mount.querySelector('.field-light-toggle');
+  const materialTools = mount.querySelector('.field-material-tools');
+  const roadView = mount.querySelector('.field-road-view');
+  const hint=caption.textContent;
   const field = attachFieldView(map, {onLight(enabled) {
     lightToggle.setAttribute('aria-pressed', String(enabled));
     lightToggle.textContent = enabled ? '반사 끄기' : '반사 켜기';
   }, onChange(active) {
-    if (!active && (panel.contains(document.activeElement) || document.activeElement === lightToggle)) toggle.focus();
+    if (!active && (panel.contains(document.activeElement) || materialTools.contains(document.activeElement))) toggle.focus();
     mount.parentElement?.classList.toggle('field-on', active);
-    toggle.textContent = active ? '현장 나가기' : '3D 현장';
+    toggle.textContent = active ? '평면 보기' : '3D 현장';
     toggle.setAttribute('aria-pressed', String(active));
+    place.hidden = !active;
     panel.hidden = !active;
-    lightToggle.hidden = !active;
+    materialTools.hidden = !active;
+    caption.textContent=hint;
     caption.hidden = !active;
     onChange?.(active);
   }});
   map.once('load', () => {toggle.disabled = false;});
   toggle.addEventListener('click', () => field.isActive() ? field.exit() : field.enter());
   lightToggle.addEventListener('click', () => field.toggleLight());
+  roadView.addEventListener('click', () => {
+    caption.textContent=field.followRoad() ? hint : '가까운 지상 도로가 없어요. 도로 쪽으로 지도를 이동해 주세요.';
+  });
   panel.addEventListener('click', ({target}) => {
     const cmd = target.closest('button')?.dataset.field;
     if (cmd === 'left' || cmd === 'right') field.turn(cmd === 'left' ? -18 : 18);
