@@ -1,4 +1,5 @@
-import {roadProfile} from './field-roads.js?v=street-20261217e';
+import {roadProfile} from './field-roads.js?v=street-20261217f';
+import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
 const SRC='bw-street-furniture';
 const SHADE_SRC='bw-street-shades';
@@ -173,7 +174,7 @@ export function attachStreetscape(map) {
     const source=map.getSource(SRC);
     if (!source) return;
     const buildings=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'});
-    const roads=map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'});
+    const roads=enrichedRoads(map);
     const center=map.getCenter();
     const data=streetFurniture(roads,buildings,center), shadows=streetShadows(buildings,center);
     const stamp=JSON.stringify([data,shadows]);
@@ -209,7 +210,7 @@ export function attachStreetscape(map) {
   map.on('moveend',queue);map.on('sourcedata',tiles);
   return {setActive,lookDownRoad() {
     if(!active || !map.querySourceFeatures) return false;
-    const view=streetCamera(map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'}),
+    const view=streetCamera(enrichedRoads(map),
       map.getCenter(),map.getBearing());
     if(!view) return false;
     map.easeTo({...view,duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:420});

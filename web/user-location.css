@@ -1,0 +1,20 @@
+.bw-location {position:absolute;top:88px;left:15px;z-index:4;max-width:min(245px,calc(100% - 95px));pointer-events:none;
+  color:#193d56;display:flex;align-items:start;flex-wrap:wrap;gap:5px 6px}
+.bw-location button {pointer-events:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:42px;border:1px solid #cddce7;border-radius:10px;background:#fff;color:inherit;padding:0 10px;
+  font:inherit;font-size:12px;font-weight:750;box-shadow:0 3px 12px #12263822}
+.bw-location button:focus-visible {outline:2px solid #3178db;outline-offset:1px}
+.bw-location button:disabled {opacity:.67}
+.bw-location button[hidden],.bw-location-info:empty {display:none}
+.bw-location-info {flex-basis:fit-content;max-width:100%;margin:0;border-radius:7px;background:#f7fbff;
+  color:#214968;padding:5px 7px;font-size:11px;line-height:1.42;box-shadow:0 3px 12px #12263822}
+.bw-location[data-location-state="error"] .bw-location-info {color:#8b3a29}
+.bw-user-dot {width:15px;height:15px;border:2px solid white;box-sizing:border-box;background:#1677f2;border-radius:50%;
+  box-shadow:0 0 0 3px #367bed55,0 2px 5px #1b357d64;pointer-events:none}
+.field-on .bw-location button {border-color:#b9cbd050;background:#172630ef;color:#eef6ff}
+.trip .bw-location {top:83px}
+@media(max-width:650px) {
+  .bw-location {top:max(85px,calc(env(safe-area-inset-top) + 70px));left:12px}
+  .trip .bw-location {top:max(79px,calc(env(safe-area-inset-top) + 68px));max-width:calc(100% - 132px)}
+  .trip.field-on .bw-location {max-width:calc(100% - 120px)}
+}

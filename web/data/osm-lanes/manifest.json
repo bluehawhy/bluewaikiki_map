@@ -1,0 +1,23 @@
+{
+  "timestamp": "2026-12-11T21:21:20Z",
+  "license": "ODbL-1.0",
+  "license_url": "https://www.openstreetmap.org/copyright",
+  "source": "Geofabrik South Korea dated OpenStreetMap extract",
+  "ways": 96102,
+  "chunks": [
+    "lanes-00.bin",
+    "lanes-01.bin",
+    "lanes-02.bin",
+    "lanes-03.bin",
+    "lanes-04.bin",
+    "lanes-05.bin",
+    "lanes-06.bin",
+    "lanes-07.bin",
+    "lanes-08.bin",
+    "lanes-09.bin",
+    "lanes-10.bin",
+    "lanes-11.bin",
+    "lanes-12.bin",
+    "lanes-13.bin"
+  ]
+}

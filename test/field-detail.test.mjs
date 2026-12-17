@@ -31,7 +31,7 @@ test('street widths follow metric cross-sections, not 2D width settings',()=>{
   // 목적/방법: 대로·일방·골목·램프와 실차선 태그를 비교하고 확대당 실제 폭 비율을 확인.
   const wide=roadProfile({class:'primary'});
   const one=roadProfile({class:'primary',oneway:1});
-  assert.equal(wide.lanes,6);assert.equal(wide.asphalt,21.4);assert.equal(wide.sidewalk,3.1);
+  assert.equal(wide.lanes,6);assert.ok(Math.abs(wide.asphalt-24.4)<1e-9);assert.equal(wide.sidewalk,3.1);
   assert.equal(one.lanes,3);assert.ok(one.asphalt<wide.asphalt);
   assert.equal(roadProfile({class:'primary',lanes:'4'}).lanes,4);
   assert.equal(roadProfile({class:'motorway',ramp:1}).lanes,1);

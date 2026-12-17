@@ -51,8 +51,12 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330} = 
       for (let j=0;j<count;j++) {
         const c=(j+.5)/count, p=mix(a,b,c-width/(2*len)), q=mix(a,b,c+width/(2*len));
         const quad=[outward(p,.08),outward(q,.08),outward(q,.25),outward(p,.25)];
-        features.push({type:'Feature',geometry:{type:'Polygon',coordinates:[[...quad,quad[0]]]},
-          properties:{floor,top:Math.min(high-.25,floor+1.55),aspect,tint:(j+Math.round(len+floor*2))%5}});
+        const geometry={type:'Polygon',coordinates:[[...quad,quad[0]]]};
+        const top=Math.min(high-.25,floor+1.58), split=top-(top-floor)*.29;
+        const tint=(j+Math.round(len+floor*2))%5;
+        features.push({type:'Feature',geometry,properties:{floor,top:split,aspect,tint,band:false}});
+        if (features.length>=limit) return {...EMPTY,features};
+        features.push({type:'Feature',geometry,properties:{floor:split,top,aspect,tint,band:true}});
         if (features.length>=limit) return {...EMPTY,features};
       }
     }
@@ -64,8 +68,10 @@ export function glassPaint(bearing, shiny) {
   const d=['abs',['-',['get','aspect'],normalized(bearing+180)]];
   const angle=['min',d,['-',360,d]];
   return ['case', ['!', shiny], '#345064',
-    ['interpolate',['linear'],angle,0,'#b1d9ef',23,'#92c5e5',
-      51,['match',['get','tint'],0,'#cceaf6',1,'#a8d4ee','#648eb1'],
+    ['get','band'],
+    ['interpolate',['linear'],angle,0,'#fbf1d8',24,'#e8f7ff',58,'#91b9d6',84,'#5886a6',180,'#415d72'],
+    ['interpolate',['linear'],angle,0,'#d9f0ff',19,'#b4dcf2',
+      51,['match',['get','tint'],0,'#eef9fd',1,'#bfdff5','#72a7ca'],
       76,'#325674',180,'#375669']];
 }
 

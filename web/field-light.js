@@ -13,7 +13,7 @@ const wrapDist = (x, y) => Math.abs(fract(x - y + .5) - .5);
 export function reflectedLight({bearing, pitch}) {
   const sun = .5 + .5 * Math.cos((bearing - 105) * Math.PI / 180);
   const grazing = clamp((pitch - 42) / 35);
-  return {warm: .30 + .70 * sun ** 2, scale: .43 + .57 * grazing};
+  return {warm: .48 + .52 * sun ** 2, scale: .43 + .57 * grazing};
 }
 
 // Power-of-two and phase-periodic, so tile boundaries never give away a seam.
@@ -123,7 +123,7 @@ export function attachSurfaceLight(map, {
         const paint = water ? {'fill-pattern':sprite, 'fill-opacity':.9} : {
           'line-pattern':sprite,
           'line-width':map.getPaintProperty(originalId,'line-width') ?? 4,
-          'line-opacity':originalId === 'major-roads' ? .87 : .69,
+          'line-opacity':originalId.includes('asphalt') ? .94 : originalId === 'major-roads' ? .87 : .69,
         };
         const before = water ? layers[idx + 1]?.id : layers.find(s => s.id === beforeLane)?.id;
         map.addLayer({

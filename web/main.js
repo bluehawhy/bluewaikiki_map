@@ -1,6 +1,7 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
 import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=field-20261217e';
-import {mountFieldControls} from './field-view.js?v=20261217e';
+import {mountFieldControls} from './field-view.js?v=20261217f';
+import {mountUserLocation} from './user-location.js?v=20261217f';
 
 const status = document.getElementById('map-status');
 const dot = document.getElementById('map-dot');
@@ -231,6 +232,7 @@ try {
     if (enabled) updateStatus('3D 현장 · 화면을 돌려 도로와 건물을 둘러보세요.', 'ready');
     else updateModeButton(controller.is3DEnabled());
   });
+  mountUserLocation(controller.map,maplibregl,document.getElementById('user-location'),{isField:field.isActive});
   document.getElementById('reset-view').addEventListener('click', () => {
     field.exit({camera:false});
     controller.reset();

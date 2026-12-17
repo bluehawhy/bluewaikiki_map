@@ -1,17 +1,19 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=street-20261217e';
-import {attachFacades} from './field-facades.js?v=street-20261217e';
-import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217e';
-import {attachStreetscape} from './field-streetscape.js?v=street-20261217e';
+import {attachSurfaceLight} from './field-light.js?v=street-20261217f';
+import {attachFacades} from './field-facades.js?v=street-20261217f';
+import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
+import {attachStreetscape} from './field-streetscape.js?v=street-20261217f';
 
-export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, streetZoom: 18.5, stepMetres: 35});
+import {attachOsmLanes} from './osm-lanes.js?v=20261217f';
+
+export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 85, streetZoom: 19.2, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
 const SKY = {
-  'sky-color': '#78b5e9', 'sky-horizon-blend': .72,
-  'horizon-color': '#e5f1fa', 'horizon-fog-blend': 0, 'atmosphere-blend': .12,
+  'sky-color': '#64a8e6', 'sky-horizon-blend': .72,
+  'horizon-color': '#fff0d8', 'horizon-fog-blend': 0, 'atmosphere-blend': .12,
 };
 const LIGHT = {anchor: 'map', color: '#fff2db', intensity: .55, position: [1.6, 105, 60]};
 const GROUND = [
@@ -54,6 +56,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   let ready = false, active = false, armed = true, view, appearance, reflections = true;
   const facades = attachFacades(map);
   const streetscape = attachStreetscape(map);
+  const laneIndex = attachOsmLanes(map);
   const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
   function applyStyle() {
     if (!active) return;
@@ -78,6 +81,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
       console.warn('Field view atmosphere unavailable:', error);
     }
     light.setActive(reflections);
+    laneIndex.setActive(streets);
     streetscape.setActive(streets);
     facades.setActive(true);
     facades.setReflections(reflections);
@@ -85,6 +89,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   function restoreStyle() {
     light.setActive(false);
     showFieldRoads(map,false);
+    laneIndex.setActive(false);
     streetscape.setActive(false);
     facades.setActive(false);
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'none');
@@ -158,7 +163,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     destroy() {
       exit({camera:false});
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
-      light.destroy(); facades.destroy(); streetscape.destroy();
+      light.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
     },
   };
 }

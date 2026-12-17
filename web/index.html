@@ -8,9 +8,9 @@
   <title>BlueWaikiki Map</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="./site.css?v=jeju-palette-20261207">
-  <script type="module" src="./main.js?v=field-20261217e"></script>
-  <link rel="stylesheet" href="./field-view.css?v=20261217e">
-</head>
+  <script type="module" src="./main.js?v=field-20261217f"></script>
+  <link rel="stylesheet" href="./field-view.css?v=20261217f">
+<link rel="stylesheet" href="./user-location.css?v=20261217f"></head>
 <body>
   <main class="map-page">
     <div id="map" class="map-canvas" role="region" aria-label="부산에서 시작하는 대화형 지도"></div>
@@ -90,6 +90,6 @@
       <span class="map-status-panel__dot" id="map-dot" aria-hidden="true"></span>
       <span id="map-status" role="status" aria-live="polite">지도 타일을 불러오는 중…</span>
     </div>
-  <div class="field-ui" id="field-ui" aria-label="3D 현장 시점"></div></main>
+  <div id="user-location" class="bw-location" aria-label="내 위치 조절"></div><div class="field-ui" id="field-ui" aria-label="3D 현장 시점"></div></main>
 </body>
 </html>
