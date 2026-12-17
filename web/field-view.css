@@ -1,0 +1,29 @@
+.field-ui {
+  position:absolute; z-index:4; display:grid; justify-items:end; gap:7px;
+  right:18px; bottom:70px; max-width:calc(100% - 24px); pointer-events:none;
+  font:inherit; color:#1b3935;
+}
+.field-ui button {
+  pointer-events:auto; min-height:40px; min-width:40px; border-radius:10px;
+  border:1px solid #dce9e3; color:#224139; background:#fffffff5;
+  font:inherit; font-size:13px; font-weight:700; cursor:pointer;
+  box-shadow:0 3px 14px #17342c20; padding:0 11px;
+}
+.field-ui button:focus-visible {outline:2px solid #299f96; outline-offset:-3px}
+.field-ui button:disabled {opacity:.55; cursor:wait}
+.field-ui .field-toggle[aria-pressed="true"] {background:#173e38; color:white; border-color:#173e38}
+.field-tools {display:flex; gap:5px}
+.field-tools button {font-size:17px; padding:0}
+.field-ui [hidden] {display:none!important}
+.field-caption {max-width:210px; text-align:right; line-height:1.3; color:#2f5148; background:#ffffffec; border-radius:6px; padding:4px 6px; font-size:10px}
+.trip .field-ui {bottom:108px}
+@media(max-width:650px) {
+  .trip .field-ui {top:max(64px, calc(env(safe-area-inset-top) + 60px)); bottom:auto; right:10px}
+  .field-ui {right:12px; bottom:82px}
+  .field-ui button {min-height:43px; min-width:43px}
+}
+@media(max-height:450px) and (max-width:800px) {
+  .trip .field-ui {top:59px}
+  .field-ui {bottom:60px}
+  .field-caption {display:none}
+}

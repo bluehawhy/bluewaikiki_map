@@ -1,5 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=jeju-palette-20261207';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=field-20261217';
+import {mountFieldControls} from './field-view.js?v=20261217';
 
 const status = document.getElementById('map-status');
 const dot = document.getElementById('map-dot');
@@ -225,8 +226,19 @@ try {
 
   document.getElementById('zoom-in').addEventListener('click', controller.zoomIn);
   document.getElementById('zoom-out').addEventListener('click', controller.zoomOut);
-  document.getElementById('reset-view').addEventListener('click', controller.reset);
-  modeButton?.addEventListener('click', controller.toggle3D);
+  const field = mountFieldControls(controller.map, document.getElementById('field-ui'), enabled => {
+    controller.setFieldEnabled(enabled);
+    if (enabled) updateStatus('3D 현장 시점 · 확대를 줄이거나 현장 나가기를 누르면 돌아갑니다.', 'ready');
+    else updateModeButton(controller.is3DEnabled());
+  });
+  document.getElementById('reset-view').addEventListener('click', () => {
+    field.exit({camera:false});
+    controller.reset();
+  });
+  modeButton?.addEventListener('click', () => {
+    field.exit({camera:false});
+    controller.toggle3D();
+  });
 } catch (error) {
   console.error('Map preview initialization failed:', error);
   updateStatus('지도를 시작하지 못했습니다. WebGL 지원과 네트워크를 확인해 주세요.', 'error');

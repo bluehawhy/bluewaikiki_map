@@ -1,5 +1,5 @@
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
-import {attachFeatureInspector} from './feature-inspector.js';
+import {attachFeatureInspector} from './feature-inspector.js?v=20261217';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
   zoom: 14,
@@ -105,6 +105,7 @@ export function createMap({
   if (!lib?.Map) throw new Error('MapLibre GL JS is not available');
   if (!container) throw new Error('Missing map container');
   let threeDEnabled = false;
+  let fieldEnabled = false;
   let roadStyleWidths = normalizeRoadStyleWidths(initialRoadStyleWidths);
   let originalRoadPaint = new Map();
   const map = new lib.Map({
@@ -114,7 +115,7 @@ export function createMap({
     zoom: INITIAL_VIEW.zoom,
     minZoom: 3,
     maxZoom: 20,
-    maxPitch: 70,
+    maxPitch: 80,
     antialias: true,
     attributionControl: false,
     dragRotate: false,
@@ -129,7 +130,7 @@ export function createMap({
   });
 
   function updateBuildingLayers() {
-    if (!map.getSource('openmaptiles')) return;
+    if (fieldEnabled || !map.getSource('openmaptiles')) return;
     add3DBuildingLayer(map);
     for (const id of [BUILDING_LAYER, BUILDING_DATA_LAYER]) {
       if (map.getLayer(id)) {
@@ -242,6 +243,11 @@ export function createMap({
       return controller.set3DEnabled(!threeDEnabled);
     },
     is3DEnabled: () => threeDEnabled,
+    setFieldEnabled(enabled) {
+      fieldEnabled = Boolean(enabled);
+      inspector.set3DEnabled(fieldEnabled || threeDEnabled);
+      if (!fieldEnabled && map.isStyleLoaded()) updateBuildingLayers();
+    },
     setRoadStyleWidths(next) {
       roadStyleWidths = normalizeRoadStyleWidths({...roadStyleWidths, ...next});
       setRoadPaintOnMap();
