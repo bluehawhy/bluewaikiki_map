@@ -10,10 +10,34 @@ const keyAt = p => p.slice(0,2).map(x => Math.round(x * 1e7)).join(':');
 const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
 const bounded = (val,fallback) => val != null && Number.isFinite(Number(val)) ? Number(val) : fallback;
 
-export function facadeWindows(buildings, origin, {limit = 2400, radius = 330} = {}) {
+// Ray vs nearby outline bounds. Distances and heights are in metres.
+export function reflectedNeighbour(bounds, own, x,y,z,nx,ny,bearing,pitch) {
+  const angle=bearing*Math.PI/180, vx=-Math.sin(angle), vy=-Math.cos(angle);
+  const facing=nx*vx+ny*vy;
+  if (facing<=.04) return 0;
+  const dx=2*facing*nx-vx, dy=2*facing*ny-vy;
+  const rise=Math.tan((90-Math.min(85,Math.max(65,pitch)))*Math.PI/180);
+  let nearest=90, contrast=0;
+  for (const b of bounds) {
+    if (b.key===own || b.high<z) continue;
+    let lo=1, hi=nearest;
+    if (Math.abs(dx)<1e-6) {if (x<b.x0 || x>b.x1) continue;}
+    else {const a=(b.x0-x)/dx,c=(b.x1-x)/dx;lo=Math.max(lo,Math.min(a,c));hi=Math.min(hi,Math.max(a,c));}
+    if (Math.abs(dy)<1e-6) {if (y<b.y0 || y>b.y1) continue;}
+    else {const a=(b.y0-y)/dy,c=(b.y1-y)/dy;lo=Math.max(lo,Math.min(a,c));hi=Math.min(hi,Math.max(a,c));}
+    const reflectedHeight=z+lo*rise;
+    if (lo<=hi && b.low<=reflectedHeight && b.high>=reflectedHeight) {
+      nearest=lo; contrast=1-lo/110;
+    }
+  }
+  return Math.round(contrast*4)/4;
+}
+
+export function facadeWindows(buildings, origin, {limit = 2400, radius = 330, bearing=0, pitch=85} = {}) {
   const xScale = METRES * Math.cos(origin.lat * Math.PI/180);
   const distance = p => Math.hypot((p[0]-origin.lng)*xScale,(p[1]-origin.lat)*METRES);
-  const edges = new Map();
+  const edges = new Map(), bounds=new Map();
+  const xy=p=>[(p[0]-origin.lng)*xScale,(p[1]-origin.lat)*METRES];
   for (const feature of buildings) {
     if (['true','1'].includes(String(feature.properties?.hide_3d))) continue;
     const geom=feature.geometry;
@@ -30,6 +54,10 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330} = 
         area+=(x-ox)*(yy-oy)-(xx-ox)*(y-oy);
       }
       if (!area) continue;
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+      for (const p of rim) {const [x,y]=xy(p); x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+      const own=[x0,y0,x1,y1,low,high].map(n=>Math.round(n*5)).join(':');
+      if (Math.hypot((x0+x1)/2,(y0+y1)/2)<radius+100) bounds.set(own,{key:own,x0,y0,x1,y1,low,high});
       for (let i=0;i<rim.length-1;i++) {
         const a=rim[i], b=rim[i+1], mid=mix(a,b,.5), d=distance(mid);
         const dx=(b[0]-a[0])*xScale, dy=(b[1]-a[1])*METRES, len=Math.hypot(dx,dy);
@@ -37,26 +65,32 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330} = 
         const key=[keyAt(a),keyAt(b)].sort().join('/');
         if (edges.has(key)) continue;
         const nx=Math.sign(area)*dy/len, ny=-Math.sign(area)*dx/len;
-        edges.set(key,{a,b,len,nx,ny,low,high,d});
+        edges.set(key,{a,b,len,nx,ny,low,high,d,own});
       }
     }
   }
   const features=[];
-  for (const {a,b,len,nx,ny,low,high,d} of [...edges.values()].sort((a,b)=>a.d-b.d)) {
+  for (const {a,b,len,nx,ny,low,high,d,own} of [...edges.values()].sort((a,b)=>a.d-b.d)) {
     const count=Math.min(22,Math.floor(len/(d<160?3.7:5.1)));
     const width=Math.min(2.75,len/Math.max(1,count)*.66);
     const aspect=normalized(Math.atan2(nx,ny)*180/Math.PI);
     const outward=(p,ds)=>[p[0]+nx*ds/xScale,p[1]+ny*ds/METRES];
+    const [mx,my]=xy(mix(a,b,.5));
+    const neighbours=[...bounds.values()].filter(b=>b.key!==own&&b.x0<mx+len/2+90&&b.x1>mx-len/2-90
+      &&b.y0<my+len/2+90&&b.y1>my-len/2-90).slice(0,180);
     for (let floor=low+1.45; floor+1.1<high-.3 && floor<low+70; floor+=3.15) {
       for (let j=0;j<count;j++) {
         const c=(j+.5)/count, p=mix(a,b,c-width/(2*len)), q=mix(a,b,c+width/(2*len));
         const quad=[outward(p,.08),outward(q,.08),outward(q,.25),outward(p,.25)];
         const geometry={type:'Polygon',coordinates:[[...quad,quad[0]]]};
-        const top=Math.min(high-.25,floor+1.58), split=top-(top-floor)*.29;
+        const top=Math.min(high-.25,floor+1.82), split=top-(top-floor)*.35;
         const tint=(j+Math.round(len+floor*2))%5;
-        features.push({type:'Feature',geometry,properties:{floor,top:split,aspect,tint,band:false}});
+        const [x,y]=xy(outward(mix(p,q,.5),.34));
+        const shade=reflectedNeighbour(neighbours,own,x,y,(floor+split)/2,nx,ny,bearing,pitch);
+        const upperShade=reflectedNeighbour(neighbours,own,x,y,(split+top)/2,nx,ny,bearing,pitch);
+        features.push({type:'Feature',geometry,properties:{floor,top:split,aspect,tint,band:false,shade}});
         if (features.length>=limit) return {...EMPTY,features};
-        features.push({type:'Feature',geometry,properties:{floor:split,top,aspect,tint,band:true}});
+        features.push({type:'Feature',geometry,properties:{floor:split,top,aspect,tint,band:true,shade:upperShade}});
         if (features.length>=limit) return {...EMPTY,features};
       }
     }
@@ -67,12 +101,14 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330} = 
 export function glassPaint(bearing, shiny) {
   const d=['abs',['-',['get','aspect'],normalized(bearing+180)]];
   const angle=['min',d,['-',360,d]];
-  return ['case', ['!', shiny], '#345064',
-    ['get','band'],
-    ['interpolate',['linear'],angle,0,'#fbf1d8',24,'#e8f7ff',58,'#91b9d6',84,'#5886a6',180,'#415d72'],
-    ['interpolate',['linear'],angle,0,'#d9f0ff',19,'#b4dcf2',
-      51,['match',['get','tint'],0,'#eef9fd',1,'#bfdff5','#72a7ca'],
-      76,'#325674',180,'#375669']];
+  const shade=['number',['get','shade'],0];
+  const sky=['case',['get','band'],
+    ['interpolate',['linear'],angle,0,'#fff5e4',30,'#f0faff',61,'#baecff',82,'#e1f3ff',112,'#7096b2',180,'#455969'],
+    ['interpolate',['linear'],angle,0,'#b5dcf2',26,'#b4def3',
+      55,['match',['get','tint'],0,'#dceefa',1,'#bbdcf6',2,'#91b7d2','#7ba6c4'],
+      82,'#a3d2e5',112,'#426781',180,'#354c62']];
+  const street=['interpolate',['linear'],shade,0,sky,.95,['case',['get','band'],'#506d7d','#263e50']];
+  return ['case', ['!', shiny], '#345064', street];
 }
 
 export function attachFacades(map) {
@@ -84,7 +120,7 @@ export function attachFacades(map) {
     const center=map.getCenter();
     // The center of a pitched map is not the eye: cover the visible foreground
     // and nearby horizon, while capping geometry for phone GPUs.
-    const data=facadeWindows(map.querySourceFeatures('openmaptiles',{sourceLayer:'building'}),center);
+    const data=facadeWindows(map.querySourceFeatures('openmaptiles',{sourceLayer:'building'}),center,{bearing:map.getBearing(),pitch:map.getPitch()});
     const stamp=JSON.stringify(data);
     if (stamp!==last) {source.setData(data);last=stamp;}
   }

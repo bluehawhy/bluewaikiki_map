@@ -13,7 +13,7 @@ const wrapDist = (x, y) => Math.abs(fract(x - y + .5) - .5);
 export function reflectedLight({bearing, pitch}) {
   const sun = .5 + .5 * Math.cos((bearing - 105) * Math.PI / 180);
   const grazing = clamp((pitch - 42) / 35);
-  return {warm: .48 + .52 * sun ** 2, scale: .43 + .57 * grazing};
+  return {warm: .48 + .52 * sun ** 2, scale: .32 + .68 * grazing};
 }
 
 // Power-of-two and phase-periodic, so tile boundaries never give away a seam.
@@ -21,27 +21,33 @@ export function reflectedLight({bearing, pitch}) {
 // basemap symbols stay readable; this is not a ray-traced mirror.
 export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1} = {}) {
   const road = surface === 'road';
-  const width = road ? 256 : 128, height = road ? 32 : 128;
+  const width = road ? 512 : 128, height = road ? 64 : 128;
   const data = new Uint8Array(width * height * 4);
   const sun = clamp(warm), strength = clamp(scale);
   const t = fract(phase) * TAU;
   for (let x = 0; x < width; x++) {
     const u = x / width, a = u * TAU;
-    const roadPools = .68 * bell(wrapDist(u, .22), .115) + .49 * bell(wrapDist(u, .73), .10);
-    const streak = bell(wrapDist(u, .19), .085) + .61 * bell(wrapDist(u, .68), .15);
-    const shifts = .06 * Math.sin(a * 2) + .034 * Math.sin(a * 3 + .5);
+    // Uneven, lengthwise wet patches; no full-width blue overlay.
+    const pools = bell(wrapDist(u,.16),.105) + .79*bell(wrapDist(u,.47),.068) + .93*bell(wrapDist(u,.79),.11);
+    const streak = bell(wrapDist(u,.19),.038) + .72*bell(wrapDist(u,.82),.066);
+    const shifts = .045*Math.sin(a*2) + .027*Math.sin(a*5+.5);
+    const blocks = .5 + .5*Math.sin(a*9 + .58*Math.sin(a*4));
     for (let y = 0; y < height; y++) {
       const v = y / height, b = v * TAU;
       let r, g, blue, alpha;
       if (road) {
-        const lanes = bell(v - .23 - shifts, .105) + .76 * bell(v - .72 + shifts, .115);
-        const puddle = roadPools * (.24 + .76 * lanes);
-        const glint = streak * bell(v - .37 + .05 * Math.sin(a * 3), .048);
-        const texture = .78 + .14 * Math.sin(a * 19 + b * 7) + .08 * Math.sin(a * 53 - b * 10);
-        const warmth = clamp(sun * (.12 + glint * .75));
-        r = 154 + warmth * 101; g = 195 + warmth * 40; blue = 225 - warmth * 56;
-        alpha = (8 + puddle * 57 + glint * 58 * sun) * texture * strength;
-        alpha *= clamp(Math.min(v, 1 - v) * 11);
+        const wet = clamp(pools*(.91*bell(v-.24-shifts,.107) + bell(v-.70+shifts,.142)
+          + .62*bell(v-.48+shifts,.096)));
+        const glint = streak*bell(v-.43+.07*Math.sin(a*2),.088);
+        const grain = .88 + .075*Math.sin(a*127+b*29) + .045*Math.sin(a*71-b*23);
+        // Reflected roadside shapes are an approximation, softened by porous asphalt.
+        const silhouette = clamp((blocks-.31)*1.65) * (.73*bell(v-.16,.09) + .64*bell(v-.85,.09));
+        const warmth = clamp(sun*(.18 + glint*.78));
+        r = 129 + warmth*125 - 105*silhouette;
+        g = 184 + warmth*48 - 140*silhouette;
+        blue = 222 - warmth*74 - 155*silhouette;
+        alpha = (4 + wet*(120 + strength*49) + glint*(85+sun*118) + silhouette*74) * grain * strength;
+        alpha *= clamp(Math.min(v, 1-v)*14);
       } else {
         const ripples = .5 + .5 * Math.sin(b * 8 + .49 * Math.sin(a + t) + .22 * Math.sin(a * 3 - b * 2) + t);
         const broken = .5 + .5 * Math.sin(a * 5 + b * 3 - t);
@@ -55,7 +61,7 @@ export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1} = {})
       }
       const i = (y * width + x) * 4;
       data[i] = Math.round(r); data[i+1] = Math.round(g); data[i+2] = Math.round(blue);
-      data[i+3] = Math.round(clamp(alpha, 0, 158));
+      data[i+3] = Math.round(clamp(alpha, 0, road ? 207 : 158));
     }
   }
   return {width, height, data};
@@ -70,17 +76,30 @@ export function attachSurfaceLight(map, {
   onAvailability = () => {},
 } = {}) {
   let active = false, installed = [], ticket, last = -Infinity;
-  let phase = 0, prev, intensity;
+  let phase = 0, prev, intensity, roadKey;
   const viewLight = () => reflectedLight({bearing:map.getBearing(),pitch:map.getPitch()});
   const onVisible = () => restart();
   const onMotion = () => restart();
 
   function paint(resetRoad, now) {
     intensity = viewLight();
-    if (resetRoad && map.hasImage(imageIds.road)) {
-      map.updateImage(imageIds.road, reflectionImage('road', 0, intensity));
-    }
+    if (resetRoad) paintRoad();
+
     if (map.hasImage(imageIds.water)) map.updateImage(imageIds.water, reflectionImage('water', now, intensity));
+  }
+  function paintRoad() {
+    if (!active || doc?.hidden || !map.hasImage(imageIds.road)) return;
+    const bearing = Math.round(map.getBearing()/6)*6;
+    const pitch = Math.round(map.getPitch()/3)*3;
+    const key = bearing + ':' + pitch;
+    if (roadKey === key) return;
+    roadKey = key;
+    map.updateImage(imageIds.road,reflectionImage('road',0,reflectedLight({bearing,pitch})));
+  }
+  let motionTicket;
+  function onRotate() {
+    if (!active || motionTicket !== undefined) return;
+    motionTicket = request(() => {motionTicket = undefined; paintRoad();});
   }
   const mayAnimate = () => active && !media?.matches && !doc?.hidden && map.hasImage(imageIds.water);
   function frame(ms) {
@@ -143,6 +162,8 @@ export function attachSurfaceLight(map, {
   function setActive(wanted) {
     active = false;
     stop();
+    if (motionTicket !== undefined) cancel(motionTicket);
+    motionTicket = roadKey = undefined;
     for (const id of installed) if (map.getLayer(id)) map.setLayoutProperty(id,'visibility','none');
     if (wanted) {
       try {
@@ -162,12 +183,12 @@ export function attachSurfaceLight(map, {
     const target = layerPrefix + id;
     if (map.getLayer(target)) map.setPaintProperty(target,'line-width',width);
   }
-  map.on('moveend',onMotion);
+  map.on('moveend',onMotion);map.on('rotate',onRotate);map.on('pitch',onRotate);
   media?.addEventListener?.('change',onVisible);
   doc?.addEventListener?.('visibilitychange',onVisible);
   return {setActive,syncWidth,isActive:()=>active,destroy() {
     setActive(false);
-    map.off('moveend',onMotion);
+    map.off('moveend',onMotion);map.off('rotate',onRotate);map.off('pitch',onRotate);
     media?.removeEventListener?.('change',onVisible);
     doc?.removeEventListener?.('visibilitychange',onVisible);
     for (const id of installed) if (map.getLayer(id)) map.removeLayer(id);

@@ -1,7 +1,7 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=street-20261217f';
-import {attachFacades} from './field-facades.js?v=street-20261217f';
+import {attachSurfaceLight} from './field-light.js?v=street-20261217g';
+import {attachFacades} from './field-facades.js?v=street-20261217g';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
 import {attachStreetscape} from './field-streetscape.js?v=street-20261217f';
 

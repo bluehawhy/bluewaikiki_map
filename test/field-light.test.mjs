@@ -56,3 +56,14 @@ test('map layer masks, retuning road width, and animation teardown', () => {
   light.destroy();
   assert.equal(images.size,0);
 });
+
+test('wet patches contain strong but limited reflections that respond to rotation',()=>{
+  // 목적/방법: 정면·역광 픽셀을 비교하고 밝은 반사와 무광 아스팔트가 공존하는지 확인.
+  const bright=reflectionImage('road',0,reflectedLight({bearing:105,pitch:85}));
+  const turned=reflectionImage('road',0,reflectedLight({bearing:285,pitch:85}));
+  const alpha=bright.data.filter((_,i)=>i%4===3);
+  assert.ok(alpha.some(x=>x>=170));
+  assert.ok(alpha.some(x=>x>0 && x<22));
+  assert.ok(alpha.every(x=>x<=207));
+  assert.notDeepEqual(bright,turned);
+});

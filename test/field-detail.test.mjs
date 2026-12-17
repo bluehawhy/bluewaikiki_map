@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {facadeWindows,glassPaint} from '../web/field-facades.js';
+import {facadeWindows,glassPaint,reflectedNeighbour} from '../web/field-facades.js';
 import {STREET,metricStroke,roadProfile,showFieldRoads} from '../web/field-roads.js';
 import {streetFurniture,streetShadows,streetCamera} from '../web/field-streetscape.js';
 
@@ -81,4 +81,14 @@ test('road camera aligns to nearby surface roads and keeps the forward heading',
   assert.equal(streetCamera([road],start,-100).bearing,-90);
   assert.equal(streetCamera([road],{lng:126,lat:33.5},90),undefined);
   assert.equal(streetCamera([{...road,properties:{class:'primary',brunnel:'tunnel'}}],start,88),undefined);
+});
+
+test('reflected buildings darken only the panes their outlines and height can reach',()=>{
+  // 목적/방법: 마주 보는 건물의 위치·높이·카메라 방향을 바꿔 유리 반사 차폐 확인.
+  const opposite={key:'other',x0:-4,x1:4,y0:-18,y1:-12,low:0,high:15};
+  assert.ok(reflectedNeighbour([opposite],'pane',0,0,2,0,-1,0,85)>.5);
+  assert.equal(reflectedNeighbour([opposite],'pane',0,0,18,0,-1,0,85),0);
+  assert.equal(reflectedNeighbour([opposite],'pane',0,0,2,0,-1,180,85),0);
+  assert.equal(reflectedNeighbour([opposite],'other',0,0,2,0,-1,0,85),0);
+  assert.equal(reflectedNeighbour([opposite],'pane',8,0,2,0,-1,0,85),0);
 });
