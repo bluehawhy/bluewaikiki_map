@@ -18,3 +18,11 @@
   .trip .bw-location {top:max(79px,calc(env(safe-area-inset-top) + 68px));max-width:calc(100% - 132px)}
   .trip.field-on .bw-location {max-width:calc(100% - 120px)}
 }
+
+/* Basic map: the location trigger lives on the right toolbar, not in this panel. */
+.bw-location--beside-toolbar {left:auto;right:calc(max(18px,env(safe-area-inset-right)) + 55px);top:102px;
+  justify-content:flex-end;max-width:min(245px,calc(100% - 90px))}
+.bw-location--beside-toolbar .bw-location-info {order:-1}
+@media(max-width:650px) {
+  .bw-location--beside-toolbar {left:auto;right:67px;top:86px}
+}

@@ -62,10 +62,13 @@ export function singleLocation(geo,{start,found,failed,allows=()=>true}) {
   };
 }
 
-export function mountUserLocation(map,lib,mount,{isField=()=>false,offset=()=>[0,0]}={}) {
+export function mountUserLocation(map,lib,mount,{isField=()=>false,offset=()=>[0,0],trigger=null}={}) {
   if(!mount) return;
-  mount.innerHTML='<button type="button" class="bw-location-button" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/><path d="M12 0v5m0 14v5M0 12h5m14 0h5"/></svg>내 위치</button><button type="button" class="bw-location-clear" hidden>숨기기</button><p class="bw-location-info" role="status" aria-live="polite"></p>';
-  const [button,hide,info]=mount.children;
+  const standalone='<button type="button" class="bw-location-button" disabled><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.7" fill="currentColor"/><path d="M12 0v5m0 14v5M0 12h5m14 0h5"/></svg>내 위치</button>';
+  mount.innerHTML=(trigger?'':standalone)+'<button type="button" class="bw-location-clear" hidden>숨기기</button><p class="bw-location-info" role="status" aria-live="polite"></p>';
+  const button=trigger||mount.querySelector('.bw-location-button');
+  const hide=mount.querySelector('.bw-location-clear');
+  const info=mount.querySelector('.bw-location-info');
   let marker,last;
   const say=(line,kind='')=>{info.textContent=line;mount.dataset.locationState=kind;};
   const addMapLayers=()=>{
@@ -119,7 +122,7 @@ export function mountUserLocation(map,lib,mount,{isField=()=>false,offset=()=>[0
   const clear=()=>{location.clear();removePosition();setBusy(false);say('');};
   map.once('load',()=>{button.disabled=false;});
   map.on('style.load',addMapLayers);
-  map.once('remove',()=>{location.clear();marker?.remove();last=marker=undefined;globalThis.removeEventListener?.('pagehide',clear);});
+  map.once('remove',()=>{location.clear();marker?.remove();last=marker=undefined;button.removeEventListener('click',location.request);globalThis.removeEventListener?.('pagehide',clear);});
   button.addEventListener('click',location.request);
   hide.addEventListener('click',()=>{clear();button.focus();});
   globalThis.addEventListener?.('pagehide',clear);

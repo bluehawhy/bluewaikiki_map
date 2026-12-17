@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {accuracyCircle,positionData,singleLocation,locationPolicyAllows} from '../web/user-location.js';
+import {accuracyCircle,positionData,singleLocation,locationPolicyAllows,mountUserLocation} from '../web/user-location.js';
 
 test('location is requested only on click and a second click does not start a parallel fix',()=>{
   // 목적/방법: 브라우저 위치 콜백을 모의해 요청 초기화, 중복 방지 및 1회 표시를 확인.
@@ -38,4 +38,42 @@ test('denied website policy never calls browser location',()=>{
   const loc=singleLocation({getCurrentPosition(){assert.fail();}},
     {start(){assert.fail();},found(){assert.fail();},failed(v){assert.equal(v,'policy');},allows:()=>false});
   loc.request();
+});
+
+test('right toolbar requests location only when clicked without rendering a duplicate button',(t)=>{
+  // 목적/방법: 기본 지도의 조준점과 모의 위치 권한을 사용해 표시, 숨기기, 포커스 복귀를 검증.
+  const node=()=>({hidden:true,disabled:true,focused:false,events:{},
+    setAttribute(){},addEventListener(k,fn){this.events[k]=fn;},
+    focus(){this.focused=true;}});
+  const trigger=node(),hide=node(),info=node();
+  const mount={dataset:{},querySelector:s=>s==='.bw-location-clear'?hide:info};
+  let calls=0, moved, markerRemoved=false, activeCircle, captured={};
+  t.mock.method(globalThis,'navigator',()=>({
+    geolocation:{getCurrentPosition(ok){calls++;ok({coords:{latitude:35.15,longitude:129.02,accuracy:10}});}}
+  }),{getter:true});
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'document');
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{createElement:node}});
+  t.after(()=>{if(previous)Object.defineProperty(globalThis,'document',previous);else delete globalThis.document;});
+  const map={
+    once(k,f){captured[k]=f;},on(){},
+    getZoom:()=>19.2,easeTo(opts){moved=opts;},getLayer:()=>null,addLayer(){},
+    getSource:()=>activeCircle && {setData(data){activeCircle=data;}},
+    addSource(_,source){activeCircle=source.data;},
+  };
+  class Marker {
+    setLngLat(){return this;}addTo(){return this;}
+    remove(){markerRemoved=true;}
+  }
+  mountUserLocation(map,{Marker},mount,{trigger,isField:()=>true});
+  assert.doesNotMatch(mount.innerHTML,/bw-location-button/);
+  assert.equal(calls,0);
+  captured.load();assert.equal(trigger.disabled,false);
+  trigger.events.click();assert.equal(calls,1);
+  assert.deepEqual(moved.center,[129.02,35.15]);
+  assert.equal(moved.zoom,19.2);
+  assert.equal(activeCircle.features.length,1);
+  assert.match(info.textContent,/10m/);assert.equal(hide.hidden,false);
+  hide.events.click();
+  assert.equal(activeCircle.features.length,0);assert.equal(markerRemoved,true);
+  assert.equal(hide.hidden,true);assert.equal(trigger.focused,true);
 });
