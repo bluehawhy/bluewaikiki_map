@@ -45,7 +45,7 @@ test('auto-enter at close zoom; hysteresis and complete style restoration', () =
   map.zoom=17.5;map.fire('zoomend');
   assert.deepEqual(history,[true]);assert.equal(map.pitch,FIELD.pitch);
   assert.equal(map.layers.get('buildings'),'none');
-  assert.equal(map.getPaintProperty('major-roads','line-color'),'#606c72');
+  assert.equal(map.getPaintProperty('major-roads','line-color'),'#48565f');
   assert.equal(map.layers.get(FIELD_BUILDINGS),'visible');
   assert.equal(map.styles[0]['source-layer'],'building');
   map.zoom=17.0;map.fire('zoomend');assert.equal(field.isActive(),true);

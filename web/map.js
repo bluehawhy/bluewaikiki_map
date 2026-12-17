@@ -181,12 +181,17 @@ export function createMap({
 
   function setRoadPaintOnMap() {
     function apply(id, property, factor) {
-      // Avoid rewriting unchanged paint expressions during initial style load.
-      if (factor === 1 || !map.getLayer(id)) return;
+      // Restore the original style on a reset as well as updating custom widths.
+      if (!map.getLayer(id)) return;
       const key = id + ':' + property;
       const original = originalRoadPaint.get(key);
       if (original === undefined) return;
-      map.setPaintProperty(id, property, scaledPaint(original, factor));
+      const paint = scaledPaint(original, factor);
+      map.setPaintProperty(id, property, paint);
+      // Keep the wet-road overlay inside the asphalt when a user changes width.
+      if (property === 'line-width' && map.getLayer('bw-light-' + id)) {
+        map.setPaintProperty('bw-light-' + id, property, paint);
+      }
     }
     for (const id of ROAD_SURFACE_IDS) {
       apply(id, 'line-width', roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road);

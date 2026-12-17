@@ -1,20 +1,22 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
+import {attachSurfaceLight} from './field-light.js?v=20261217';
+
 export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 77, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
 const SKY = {
-  'sky-color': '#80b5d3', 'sky-horizon-blend': .65,
-  'horizon-color': '#f0eee1', 'horizon-fog-blend': 0, 'atmosphere-blend': .2,
+  'sky-color': '#718faa', 'sky-horizon-blend': .72,
+  'horizon-color': '#f5ddbe', 'horizon-fog-blend': 0, 'atmosphere-blend': .2,
 };
-const LIGHT = {anchor: 'viewport', color: '#fff3dc', intensity: .45, position: [1.4, 230, 38]};
+const LIGHT = {anchor: 'viewport', color: '#fff3dc', intensity: .52, position: [1.4, 235, 32]};
 const GROUND = [
   ['paper', 'background-color', '#dbe1d6'],
   ['natural-landcover', 'fill-color', '#aec39d'], ['parks', 'fill-color', '#a7c098'],
-  ['water', 'fill-color', '#76a9c2'],
+  ['water', 'fill-color', '#4a809f'],
   ['major-roads-border', 'line-color', '#bfc4bf'], ['local-roads-border', 'line-color', '#bfc4bf'],
-  ['major-roads', 'line-color', '#606c72'], ['local-roads', 'line-color', '#788489'],
+  ['major-roads', 'line-color', '#48565f'], ['local-roads', 'line-color', '#657680'],
   ['road-lane-center-two-way', 'line-color', '#ffd785'],
 ];
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
@@ -47,8 +49,9 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
   return [((lambda / rad + 540) % 360) - 180, phi / rad];
 }
 
-export function attachFieldView(map, {onChange = () => {}} = {}) {
-  let ready = false, active = false, armed = true, view, appearance;
+export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
+  let ready = false, active = false, armed = true, view, appearance, reflections = true;
+  const light = attachSurfaceLight(map, {onAvailability: onLight});
   function applyStyle() {
     if (!active) return;
     addBuildings(map);
@@ -70,8 +73,10 @@ export function attachFieldView(map, {onChange = () => {}} = {}) {
     try { map.setSky?.(SKY); map.setLight?.(LIGHT); } catch (error) {
       console.warn('Field view atmosphere unavailable:', error);
     }
+    light.setActive(reflections);
   }
   function restoreStyle() {
+    light.setActive(false);
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'none');
     for (const [id, visibility] of appearance?.visibility || []) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', visibility);
@@ -120,6 +125,8 @@ export function attachFieldView(map, {onChange = () => {}} = {}) {
   map.on('zoomend', onZoomEnd);
   return {
     enter, exit, isActive: () => active,
+    toggleLight() {reflections = !reflections; return light.setActive(active && reflections);},
+    isLightActive: light.isActive,
     turn(delta) {
       if (active) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
     },
@@ -130,6 +137,7 @@ export function attachFieldView(map, {onChange = () => {}} = {}) {
     destroy() {
       exit({camera:false});
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
+      light.destroy();
     },
   };
 }
@@ -143,21 +151,28 @@ export function mountFieldControls(map, mount, onChange) {
       <button type="button" data-field="back" aria-label="뒤로 35미터" title="뒤로 35미터">↓</button>
       <button type="button" data-field="right" aria-label="오른쪽 보기" title="오른쪽 보기">↷</button>
     </div>
+    <button class="field-light-toggle" type="button" aria-pressed="false" hidden>반사 끄기</button>
     <small class="field-caption" hidden>지도 데이터 기반 3D · 건물 높이는 추정값일 수 있음</small>`;
   const toggle = mount.querySelector('.field-toggle');
   const panel = mount.querySelector('.field-tools');
   const caption = mount.querySelector('.field-caption');
-  const field = attachFieldView(map, {onChange(active) {
-    if (!active && panel.contains(document.activeElement)) toggle.focus();
+  const lightToggle = mount.querySelector('.field-light-toggle');
+  const field = attachFieldView(map, {onLight(enabled) {
+    lightToggle.setAttribute('aria-pressed', String(enabled));
+    lightToggle.textContent = enabled ? '반사 끄기' : '반사 켜기';
+  }, onChange(active) {
+    if (!active && (panel.contains(document.activeElement) || document.activeElement === lightToggle)) toggle.focus();
     mount.parentElement?.classList.toggle('field-on', active);
     toggle.textContent = active ? '현장 나가기' : '3D 현장';
     toggle.setAttribute('aria-pressed', String(active));
     panel.hidden = !active;
+    lightToggle.hidden = !active;
     caption.hidden = !active;
     onChange?.(active);
   }});
   map.once('load', () => {toggle.disabled = false;});
   toggle.addEventListener('click', () => field.isActive() ? field.exit() : field.enter());
+  lightToggle.addEventListener('click', () => field.toggleLight());
   panel.addEventListener('click', ({target}) => {
     const cmd = target.closest('button')?.dataset.field;
     if (cmd === 'left' || cmd === 'right') field.turn(cmd === 'left' ? -18 : 18);

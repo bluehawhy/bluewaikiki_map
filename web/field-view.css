@@ -29,3 +29,6 @@
   .field-ui {bottom:60px}
   .field-caption {display:none}
 }
+
+.field-ui .field-light-toggle {min-height:33px; font-size:11px; background:#223e46; border-color:#41616b; color:#ecf6f6}
+.field-ui .field-light-toggle[aria-pressed="false"] {color:#51676a; background:#fff}
