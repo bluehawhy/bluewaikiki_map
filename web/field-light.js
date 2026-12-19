@@ -19,7 +19,7 @@ export function reflectedLight({bearing, pitch}) {
 // Power-of-two and phase-periodic, so tile boundaries never give away a seam.
 // Bytes are straight RGBA. Alpha is deliberately capped so lane paint and
 // basemap symbols stay readable; this is not a ray-traced mirror.
-export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1} = {}) {
+export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1, neon = false} = {}) {
   const road = surface === 'road';
   const width = road ? 512 : 128, height = road ? 64 : 128;
   const data = new Uint8Array(width * height * 4);
@@ -35,7 +35,19 @@ export function reflectionImage(surface, phase = 0, {warm = .6, scale = 1} = {})
     for (let y = 0; y < height; y++) {
       const v = y / height, b = v * TAU;
       let r, g, blue, alpha;
-      if (road) {
+      if (road && neon) {
+        const cross = Math.sin(a*3)*.095;
+        const cyan = bell(wrapDist(u,.18),.074)*bell(v-.27-cross,.18);
+        const rose = bell(wrapDist(u,.57),.065)*bell(v-.68+cross,.22);
+        const amber = bell(wrapDist(u,.84),.041)*bell(v-.45,.16);
+        const total = Math.max(.08,cyan+rose+amber);
+        r=(20*cyan+250*rose+253*amber)/total;
+        g=(221*cyan+43*rose+163*amber)/total;
+        blue=(255*cyan+133*rose+63*amber)/total;
+        const ripple=.58+.42*(.5+.5*Math.sin(b*17+a*4+.9*Math.sin(a*8)))**2;
+        const grain=.75+.25*Math.sin(a*127+b*29)**2;
+        alpha=205*clamp(total)*ripple*grain*strength*clamp(Math.min(v,1-v)*12);
+      } else if (road) {
         const wet = clamp(pools*(.91*bell(v-.24-shifts,.107) + bell(v-.70+shifts,.142)
           + .62*bell(v-.48+shifts,.096)));
         const glint = streak*bell(v-.43+.07*Math.sin(a*2),.088);
@@ -75,7 +87,7 @@ export function attachSurfaceLight(map, {
   sourceLayers = SOURCE_LAYERS, beforeLane = FIRST_LANE,
   onAvailability = () => {},
 } = {}) {
-  let active = false, installed = [], ticket, last = -Infinity;
+  let neon = false, active = false, installed = [], ticket, last = -Infinity;
   let phase = 0, prev, intensity, roadKey;
   const viewLight = () => reflectedLight({bearing:map.getBearing(),pitch:map.getPitch()});
   const onVisible = () => restart();
@@ -91,10 +103,10 @@ export function attachSurfaceLight(map, {
     if (!active || doc?.hidden || !map.hasImage(imageIds.road)) return;
     const bearing = Math.round(map.getBearing()/6)*6;
     const pitch = Math.round(map.getPitch()/3)*3;
-    const key = bearing + ':' + pitch;
+    const key = bearing + ':' + pitch + ':' + neon;
     if (roadKey === key) return;
     roadKey = key;
-    map.updateImage(imageIds.road,reflectionImage('road',0,reflectedLight({bearing,pitch})));
+    map.updateImage(imageIds.road,reflectionImage('road',0,{...reflectedLight({bearing,pitch}),neon}));
   }
   let motionTicket;
   function onRotate() {
@@ -186,7 +198,7 @@ export function attachSurfaceLight(map, {
   map.on('moveend',onMotion);map.on('rotate',onRotate);map.on('pitch',onRotate);
   media?.addEventListener?.('change',onVisible);
   doc?.addEventListener?.('visibilitychange',onVisible);
-  return {setActive,syncWidth,isActive:()=>active,destroy() {
+  return {setActive,setNeon(value) {neon=value;paintRoad();},syncWidth,isActive:()=>active,destroy() {
     setActive(false);
     map.off('moveend',onMotion);map.off('rotate',onRotate);map.off('pitch',onRotate);
     media?.removeEventListener?.('change',onVisible);

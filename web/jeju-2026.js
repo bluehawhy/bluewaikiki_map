@@ -1,4 +1,4 @@
-import {mountFieldControls} from './field-view.js?v=20261217g';
+import {mountFieldControls} from './field-view.js?v=20261219-neon';
 import {mountUserLocation} from './user-location.js?v=20261217f';
 import * as ml from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';import data from './data/jeju-2026.json' with {type:'json'};const C={금:'#1769d2',토:'#15803d',일:'#ea580c',공통:'#737b86'};const map=new ml.Map({container:'map',style:'./styles/bus_transit_style.json?v=jeju-palette-20261207',center:[126.63,33.45],zoom:9,minZoom:7,maxZoom:20,maxPitch:85,dragRotate:false,touchPitch:false,attributionControl:false,renderWorldCopies:false});map.touchZoomRotate.disableRotation();map.addControl(new ml.NavigationControl({showCompass:false}),'bottom-right');map.addControl(new ml.AttributionControl({compact:true,customAttribution:'© OpenTopoMap (CC-BY-SA)'}),'bottom-right');const ms=[],labels=[];let day='전체';const fieldTrip=document.querySelector('.field-trip-toggle');const trip=document.querySelector('.trip');
 const field=mountFieldControls(map,document.querySelector('#field-ui'),active=>{

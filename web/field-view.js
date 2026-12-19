@@ -1,7 +1,7 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=street-20261217g';
-import {attachFacades} from './field-facades.js?v=street-20261217g';
+import {attachSurfaceLight} from './field-light.js?v=20261219-neon';
+import {attachFacades} from './field-facades.js?v=20261219-neon';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
 import {attachStreetscape} from './field-streetscape.js?v=street-20261217f';
 
@@ -21,6 +21,13 @@ const GROUND = [
   ['natural-landcover', 'fill-color', '#8eb18c'], ['parks', 'fill-color', '#80ab83'],
   ['water', 'fill-color', '#478caa'],
 ];
+const DARK_SKY = {...SKY,'sky-color':'#080e20','horizon-color':'#33405a','sky-horizon-blend':.54,'horizon-fog-blend':.17,'fog-color':'#25314a','fog-ground-blend':.30};
+const DARK_LIGHT = {anchor:'map',color:'#adc8ff',intensity:.40,position:[1.6,105,60]};
+const NIGHT_GROUND = ['#151e2c','#172e2c','#203632','#152e46'];
+const DAY_BUILDING = ['interpolate',['linear'],['to-number',['get','render_height'],6],0,'#bdb9b2',10,'#d2c7b6',25,'#bfced1',54,'#aebfc6',110,'#c7cdd2'];
+const NIGHT_BUILDING = ['interpolate',['linear'],['to-number',['get','render_height'],6],0,'#253047',10,'#29374c',25,'#202e48',54,'#24344e',110,'#384561'];
+const STREET_MATERIALS = [[STREET.asphalt,['match',['get','class'],'service','#585e61','minor','#4a5055','residential','#4c5359','#343b43'],'#151b26'],
+  [STREET.sidewalk,'#acada5','#384354'],[STREET.curb,'#d0d0c4','#68758a']];
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const num = (key, fallback) => ['to-number', ['get', key], fallback];
 const base = ['max', 0, num('render_min_height', 0)];
@@ -53,11 +60,22 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
 }
 
 export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
-  let ready = false, active = false, armed = true, view, appearance, reflections = true;
+  let ready = false, active = false, armed = true, view, appearance, reflections = true, neon = true;
   const facades = attachFacades(map);
   const streetscape = attachStreetscape(map);
   const laneIndex = attachOsmLanes(map);
   const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
+  function renderTimeOfDay() {
+    if (!active) return;
+    for (const [i,[id,property,day]] of GROUND.entries()) if(map.getLayer(id))
+      map.setPaintProperty(id,property,neon?NIGHT_GROUND[i]:day);
+    if(map.getLayer(FIELD_BUILDINGS)) map.setPaintProperty(FIELD_BUILDINGS,'fill-extrusion-color',neon?NIGHT_BUILDING:DAY_BUILDING);
+    for(const [id,day,night] of STREET_MATERIALS) if(map.getLayer(id)) map.setPaintProperty(id,'line-color',neon?night:day);
+    try { map.setSky?.(neon?DARK_SKY:SKY); map.setLight?.(neon?DARK_LIGHT:LIGHT); } catch (error) {
+      console.warn('Field view atmosphere unavailable:', error);
+    }
+    light.setNeon(neon); facades.setNeon(neon);
+  }
   function applyStyle() {
     if (!active) return;
     addBuildings(map);
@@ -69,17 +87,13 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
       map.setLayoutProperty(id, 'visibility', 'none');
     }
     const paint = [];
-    for (const [id, property, color] of GROUND) {
+    for (const [id, property] of GROUND) {
       if (!map.getLayer(id)) continue;
       paint.push([id, property, map.getPaintProperty(id, property)]);
-      map.setPaintProperty(id, property, color);
     }
     appearance = {visibility, paint, sky: map.getSky?.(), light: map.getLight?.()};
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'visible');
-    // Atmosphere is optional; geometry and controls still work without it.
-    try { map.setSky?.(SKY); map.setLight?.(LIGHT); } catch (error) {
-      console.warn('Field view atmosphere unavailable:', error);
-    }
+    renderTimeOfDay();
     light.setActive(reflections);
     laneIndex.setActive(streets);
     streetscape.setActive(streets);
@@ -147,6 +161,8 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   map.on('zoomend', onZoomEnd);
   return {
     enter, exit, isActive: () => active,
+    isNight: () => neon,
+    toggleNight() {neon=!neon;renderTimeOfDay();return neon;},
     followRoad:streetscape.lookDownRoad,
     toggleLight() {reflections = !reflections; facades.setReflections(reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
@@ -171,7 +187,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
 export function mountFieldControls(map, mount, onChange) {
   if (!mount) return attachFieldView(map, {onChange});
   mount.innerHTML = `<button class="field-toggle" type="button" aria-pressed="false" disabled>3D 현장</button>
-    <div class="field-place" hidden><strong>3D 현장</strong><span>맑은 아침 · 거리 보기</span></div>
+    <div class="field-place" hidden><strong>3D 현장</strong><span>비 오는 밤 · 네온 거리</span></div>
     <div class="field-tools" hidden role="group" aria-label="현장 시점 이동">
       <button type="button" data-field="left" aria-label="왼쪽 보기" title="왼쪽 보기">↶</button>
       <button type="button" data-field="forward" aria-label="앞으로 35미터" title="앞으로 35미터">↑</button>
@@ -181,6 +197,7 @@ export function mountFieldControls(map, mount, onChange) {
     </div>
     <div class="field-material-tools" hidden>
       <button class="field-road-view" type="button" title="가까운 지상 도로 방향으로 정렬">도로 방향</button>
+      <button class="field-night-toggle" type="button" aria-pressed="true">낮 보기</button>
       <button class="field-light-toggle" type="button" aria-pressed="false">반사 끄기</button>
     </div>
     <small class="field-caption" aria-live="polite" hidden>두 손가락 / 우클릭 드래그로 회전 · 시설은 지도 기반 연출</small>`;
@@ -209,6 +226,13 @@ export function mountFieldControls(map, mount, onChange) {
   }});
   map.once('load', () => {toggle.disabled = false;});
   toggle.addEventListener('click', () => field.isActive() ? field.exit() : field.enter());
+  const nightToggle=mount.querySelector('.field-night-toggle');
+  nightToggle.addEventListener('click', () => {
+    const night=field.toggleNight();
+    nightToggle.setAttribute('aria-pressed',String(night));
+    nightToggle.textContent=night?'낮 보기':'밤 보기';
+    place.querySelector('span').textContent=night?'비 오는 밤 · 네온 거리':'맑은 아침 · 거리 보기';
+  });
   lightToggle.addEventListener('click', () => field.toggleLight());
   roadView.addEventListener('click', () => {
     caption.textContent=field.followRoad() ? hint : '가까운 지상 도로가 없어요. 도로 쪽으로 지도를 이동해 주세요.';

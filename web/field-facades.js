@@ -88,9 +88,9 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330, be
         const [x,y]=xy(outward(mix(p,q,.5),.34));
         const shade=reflectedNeighbour(neighbours,own,x,y,(floor+split)/2,nx,ny,bearing,pitch);
         const upperShade=reflectedNeighbour(neighbours,own,x,y,(split+top)/2,nx,ny,bearing,pitch);
-        features.push({type:'Feature',geometry,properties:{floor,top:split,aspect,tint,band:false,shade}});
+        features.push({type:'Feature',geometry,properties:{floor,top:split,aspect,tint,band:false,shade,storefront:floor<low+2&&low<2,sign:j%4===1}});
         if (features.length>=limit) return {...EMPTY,features};
-        features.push({type:'Feature',geometry,properties:{floor:split,top,aspect,tint,band:true,shade:upperShade}});
+        features.push({type:'Feature',geometry,properties:{floor:split,top,aspect,tint,band:true,shade:upperShade,storefront:floor<low+2&&low<2,sign:j%4===1}});
         if (features.length>=limit) return {...EMPTY,features};
       }
     }
@@ -98,7 +98,13 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330, be
   return {...EMPTY,features};
 }
 
-export function glassPaint(bearing, shiny) {
+export function glassPaint(bearing, shiny, neon = false) {
+  if(neon) return ['case',
+    ['all',['get','storefront'],['get','sign']],
+      ['match',['get','tint'],0,'#19dafd',1,'#ff448d',2,'#ffb33f',3,'#28f9d1','#ff584f'],
+    ['get','storefront'],['case',['get','band'],'#6584aa','#142a42'],
+    ['match',['get','tint'],0,'#a68a64',1,'#293d57',2,'#131e31',3,'#43516e','#172841']];
+
   const d=['abs',['-',['get','aspect'],normalized(bearing+180)]];
   const angle=['min',d,['-',360,d]];
   const shade=['number',['get','shade'],0];
@@ -112,7 +118,7 @@ export function glassPaint(bearing, shiny) {
 }
 
 export function attachFacades(map) {
-  let active=false, shiny=true, timer, last='', paintedBearing;
+  let active=false, shiny=true, neon=false, timer, last='', paintedBearing;
   function refresh() {
     timer=undefined;
     if (!active || map.isMoving?.() || !map.getLayer(FACADE_ID)) return;
@@ -126,7 +132,7 @@ export function attachFacades(map) {
   }
   function glint() {
     const bearing=Math.round(map.getBearing()/3)*3;
-    if (active && shiny && paintedBearing!==bearing && map.getLayer(FACADE_ID)) {
+    if (active && shiny && !neon && paintedBearing!==bearing && map.getLayer(FACADE_ID)) {
       paintedBearing=bearing;
       map.setPaintProperty(FACADE_ID,'fill-extrusion-color',glassPaint(bearing,true));
     }
@@ -153,7 +159,7 @@ export function attachFacades(map) {
     if (!map.getLayer(FACADE_ID)) {
       map.addLayer({id:FACADE_ID,source:SOURCE,type:'fill-extrusion',minzoom:16.7,
         layout:{visibility:'none'},paint:{
-          'fill-extrusion-color':glassPaint(map.getBearing(),shiny),
+          'fill-extrusion-color':glassPaint(map.getBearing(),shiny,neon),
           'fill-extrusion-color-transition':{duration:80,delay:0},
           'fill-extrusion-base':['get','floor'],'fill-extrusion-height':['get','top'],
           'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':false,
@@ -162,9 +168,11 @@ export function attachFacades(map) {
     map.setLayoutProperty(FACADE_ID,'visibility','visible');queue();
   }
   map.on('moveend',queue);map.on('sourcedata',dataLoaded);map.on('rotate',glint);
-  return {setActive,setReflections(value) {
+  return {setActive,setNeon(value) {
+    neon=value; if(map.getLayer(FACADE_ID)) map.setPaintProperty(FACADE_ID,'fill-extrusion-color',glassPaint(map.getBearing(),shiny,neon));
+  },setReflections(value) {
     shiny=value;
-    if (map.getLayer(FACADE_ID)) map.setPaintProperty(FACADE_ID,'fill-extrusion-color',glassPaint(map.getBearing(),shiny));
+    if (map.getLayer(FACADE_ID)) map.setPaintProperty(FACADE_ID,'fill-extrusion-color',glassPaint(map.getBearing(),shiny,neon));
   },destroy() {
     setActive(false);map.off('moveend',queue);map.off('sourcedata',dataLoaded);map.off('rotate',glint);
     if (map.getLayer(FACADE_ID)) map.removeLayer(FACADE_ID);
