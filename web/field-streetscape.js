@@ -144,7 +144,7 @@ export function streetCamera(roads,center,bearing,maxDistance=55) {
   for (const feature of roads) {
     const p=feature.properties||{};
     const profile=roadProfile(p);
-    if(!profile || p.brunnel==='bridge' || profile.sidewalk<1)continue;
+    if(!profile || ['bridge','tunnel'].includes(p.brunnel) || profile.sidewalk<1)continue;
     const geom=feature.geometry;
     const lines=geom?.type==='LineString'?[geom.coordinates]:geom?.type==='MultiLineString'?geom.coordinates:[];
     for (const line of lines) for(let i=1;i<line.length;i++) {
@@ -208,12 +208,12 @@ export function attachStreetscape(map) {
     map.setLayoutProperty(FURNITURE,'visibility','visible');queue();
   }
   map.on('moveend',queue);map.on('sourcedata',tiles);
-  return {setActive,lookDownRoad() {
+  return {setActive,lookDownRoad(camera={}) {
     if(!active || !map.querySourceFeatures) return false;
     const view=streetCamera(enrichedRoads(map),
       map.getCenter(),map.getBearing());
     if(!view) return false;
-    map.easeTo({...view,duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:420});
+    map.easeTo({...view,...camera,duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:420});
     return true;
   },destroy(){
     setActive(false);map.off('moveend',queue);map.off('sourcedata',tiles);

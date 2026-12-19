@@ -1,13 +1,14 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachSurfaceLight} from './field-light.js?v=20261219-neon';
-import {attachFacades} from './field-facades.js?v=20261219-neon';
+import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
+import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
+import {attachFacades} from './field-facades.js?v=20261219-curb';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
-import {attachStreetscape} from './field-streetscape.js?v=street-20261217f';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=20261219-curb';
 
-import {attachOsmLanes} from './osm-lanes.js?v=20261217f';
+import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 
-export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 85, streetZoom: 19.2, stepMetres: 35});
+export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, streetZoom: 19.2, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
@@ -61,7 +62,8 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
 
 export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
   let ready = false, active = false, armed = true, view, appearance, reflections = true, neon = true;
-  const facades = attachFacades(map);
+  const curb=attachCurbReflections(map,STREET.edge);
+  const facades=attachFacades(map,{onWindows: data=>curb.update(data.features)});
   const streetscape = attachStreetscape(map);
   const laneIndex = attachOsmLanes(map);
   const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
@@ -75,6 +77,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
       console.warn('Field view atmosphere unavailable:', error);
     }
     light.setNeon(neon); facades.setNeon(neon);
+    curb.setEnabled(neon && reflections);
   }
   function applyStyle() {
     if (!active) return;
@@ -102,6 +105,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   }
   function restoreStyle() {
     light.setActive(false);
+    curb.setEnabled(false);
     showFieldRoads(map,false);
     laneIndex.setActive(false);
     streetscape.setActive(false);
@@ -121,10 +125,14 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     }
     appearance = undefined;
   }
-  function enter() {
+  function enter({align=true}={}) {
     if (!ready || active) return false;
     const zoom = map.getZoom();
     view = {pitch: map.getPitch(), bearing: map.getBearing(),zoom};
+    // Find the road before changing the pitch (the flat view has more nearby tiles).
+    // A zoom-triggered entry never moves away from the spot the user selected.
+    const street=align && map.querySourceFeatures && map.getSource('openmaptiles')
+      ? streetCamera(enrichedRoads(map),map.getCenter(),view.bearing,85) : undefined;
     const touch=map.touchZoomRotate;
     view.dragRotate=map.dragRotate?.isEnabled?.();
     map.dragRotate?.enable();
@@ -133,7 +141,8 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     applyStyle();
     onChange(true);
     map.easeTo({pitch: FIELD.pitch, zoom: Math.max(zoom, FIELD.streetZoom),
-      bearing: Math.abs(view.bearing) > .1 ? view.bearing : -18, duration: reducedMotion() ? 0 : 540});
+      bearing: street?.bearing ?? (Math.abs(view.bearing) > .1 ? view.bearing : -18),
+      ...(street ? {center:street.center} : {}), duration: reducedMotion() ? 0 : 540});
     return true;
   }
   function exit({manual = true, camera = true} = {}) {
@@ -153,7 +162,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     if (zoom <= FIELD.exitZoom) {
       armed = true;
       if (active) exit({manual: false});
-    } else if (ready && armed && !active && zoom >= FIELD.enterZoom) enter();
+    } else if (ready && armed && !active && zoom >= FIELD.enterZoom) enter({align:false});
   }
   const onLoad = () => {ready = true;};
   map.on('load', onLoad);
@@ -163,8 +172,8 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     enter, exit, isActive: () => active,
     isNight: () => neon,
     toggleNight() {neon=!neon;renderTimeOfDay();return neon;},
-    followRoad:streetscape.lookDownRoad,
-    toggleLight() {reflections = !reflections; facades.setReflections(reflections); return light.setActive(active && reflections);},
+    followRoad:()=>streetscape.lookDownRoad({pitch:FIELD.pitch,zoom:Math.max(map.getZoom(),FIELD.streetZoom)}),
+    toggleLight() {reflections = !reflections; facades.setReflections(reflections); curb.setEnabled(active && neon && reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
       if (active) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
@@ -179,7 +188,7 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     destroy() {
       exit({camera:false});
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
-      light.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
+      light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
     },
   };
 }

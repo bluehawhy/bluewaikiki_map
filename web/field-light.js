@@ -100,7 +100,7 @@ export function attachSurfaceLight(map, {
     if (map.hasImage(imageIds.water)) map.updateImage(imageIds.water, reflectionImage('water', now, intensity));
   }
   function paintRoad() {
-    if (!active || doc?.hidden || !map.hasImage(imageIds.road)) return;
+    if (neon || !active || doc?.hidden || !map.hasImage(imageIds.road)) return;
     const bearing = Math.round(map.getBearing()/6)*6;
     const pitch = Math.round(map.getPitch()/3)*3;
     const key = bearing + ':' + pitch + ':' + neon;
@@ -180,7 +180,7 @@ export function attachSurfaceLight(map, {
     if (wanted) {
       try {
         active = install();
-        for (const id of installed) map.setLayoutProperty(id,'visibility','visible');
+        for (const id of installed) map.setLayoutProperty(id,'visibility',neon && id!==layerPrefix+'water'?'none':'visible');
         restart();
       } catch (error) {
         active = false;
@@ -198,7 +198,10 @@ export function attachSurfaceLight(map, {
   map.on('moveend',onMotion);map.on('rotate',onRotate);map.on('pitch',onRotate);
   media?.addEventListener?.('change',onVisible);
   doc?.addEventListener?.('visibilitychange',onVisible);
-  return {setActive,setNeon(value) {neon=value;paintRoad();},syncWidth,isActive:()=>active,destroy() {
+  return {setActive,setNeon(value) {neon=value;
+    for(const id of installed) if(map.getLayer(id))
+      map.setLayoutProperty(id,'visibility',active && (!neon || id===layerPrefix+'water')?'visible':'none');
+    paintRoad();},syncWidth,isActive:()=>active,destroy() {
     setActive(false);
     map.off('moveend',onMotion);map.off('rotate',onRotate);map.off('pitch',onRotate);
     media?.removeEventListener?.('change',onVisible);

@@ -1,6 +1,7 @@
 // Window geometry is illustrative: real footprints, synthetic window placement.
 // Render thin outward strips as ordinary extrusions so the building depth buffer
 // hides windows on the far wall. No canvas over the map or new remote assets.
+import {NIGHT_SIGN_COLORS} from './field-curb-reflection.js?v=20261219-curb';
 export const FACADE_ID = 'bw-field-window-glass';
 const SOURCE = 'bw-field-facades';
 const METRES = 111195;
@@ -101,7 +102,7 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330, be
 export function glassPaint(bearing, shiny, neon = false) {
   if(neon) return ['case',
     ['all',['get','storefront'],['get','sign']],
-      ['match',['get','tint'],0,'#19dafd',1,'#ff448d',2,'#ffb33f',3,'#28f9d1','#ff584f'],
+      ['match',['get','tint'],0,NIGHT_SIGN_COLORS[0],1,NIGHT_SIGN_COLORS[1],2,NIGHT_SIGN_COLORS[2],3,NIGHT_SIGN_COLORS[3],NIGHT_SIGN_COLORS[4]],
     ['get','storefront'],['case',['get','band'],'#6584aa','#142a42'],
     ['match',['get','tint'],0,'#a68a64',1,'#293d57',2,'#131e31',3,'#43516e','#172841']];
 
@@ -117,7 +118,7 @@ export function glassPaint(bearing, shiny, neon = false) {
   return ['case', ['!', shiny], '#345064', street];
 }
 
-export function attachFacades(map) {
+export function attachFacades(map,{onWindows=()=>{}}={}) {
   let active=false, shiny=true, neon=false, timer, last='', paintedBearing;
   function refresh() {
     timer=undefined;
@@ -129,6 +130,7 @@ export function attachFacades(map) {
     const data=facadeWindows(map.querySourceFeatures('openmaptiles',{sourceLayer:'building'}),center,{bearing:map.getBearing(),pitch:map.getPitch()});
     const stamp=JSON.stringify(data);
     if (stamp!==last) {source.setData(data);last=stamp;}
+    onWindows(data);
   }
   function glint() {
     const bearing=Math.round(map.getBearing()/3)*3;
@@ -150,6 +152,7 @@ export function attachFacades(map) {
       if (map.getLayer(FACADE_ID)) map.setLayoutProperty(FACADE_ID,'visibility','none');
       if (last) map.getSource(SOURCE)?.setData(EMPTY);
       last='';
+      onWindows(EMPTY);
       return;
     }
     if (!map.getSource(SOURCE)) {
