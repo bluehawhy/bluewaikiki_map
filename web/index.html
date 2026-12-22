@@ -8,7 +8,8 @@
   <title>BlueWaikiki Map</title>
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.css">
   <link rel="stylesheet" href="./site.css?v=jeju-palette-20261207">
-  <script type="module" src="./main.js?v=20261219-curb"></script>
+  <script type="module" src="./main.js?v=20261222-drive"></script>
+  <link rel="stylesheet" href="./drive/drive.css?v=20261222">
   <link rel="stylesheet" href="./field-view.css?v=20261217f">
 <link rel="stylesheet" href="./user-location.css?v=20261217h"></head>
 <body>
@@ -24,6 +25,7 @@
       </div>
       <a class="map-label" href="./jeju-2026.html">2026 제주여행 지도 보기 →</a>
     </header>
+    <button type="button" id="drive-launch" aria-haspopup="dialog"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l2-5h12l2 5m-16 0h16l2 3v5H2v-5Zm1 8v2m14-2v2M5 14h3m8 0h3"/></svg>드라이브</button>
     <div class="map-actions" role="group" aria-label="지도 보기 조절">
       <button type="button" id="zoom-in" aria-label="지도 확대" title="확대">+</button>
       <button type="button" id="zoom-out" aria-label="지도 축소" title="축소">−</button>

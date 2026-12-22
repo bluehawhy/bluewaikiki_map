@@ -243,3 +243,10 @@ try {
   console.error('Map preview initialization failed:', error);
   updateStatus('지도를 시작하지 못했습니다. WebGL 지원과 네트워크를 확인해 주세요.', 'error');
 }
+
+// The optional driving view must never block the map or the Jeju itinerary.
+import('./drive/drive.js?v=20261222').then(({mountDrive})=>mountDrive(controller?.map))
+  .catch(error=>{
+    document.getElementById('drive-launch')?.remove();
+    console.warn('Drive view unavailable',error);
+  });
