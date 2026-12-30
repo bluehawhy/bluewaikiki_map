@@ -1,6 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
 import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=20261230';
-import {FIELD, mountFieldControls} from './field-view.js?v=street-1231';
+import {FIELD, mountFieldControls} from './field-view.js?v=street-1231b';
 import {mountUserLocation} from './user-location.js?v=20261217h';
 
 const status = document.getElementById('map-status');

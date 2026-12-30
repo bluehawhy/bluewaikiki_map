@@ -1,12 +1,12 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachStreetLayer} from './street-layer.js?v=street-1231';
+import {attachStreetLayer} from './street-layer.js?v=street-1231b';
 import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=20261230';
 import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
 import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
 import {attachFacades} from './field-facades.js?v=20261219-curb';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=street-1231';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=street-1231b';
 
 import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 

@@ -132,7 +132,7 @@ export function streetScene(center, roads, buildings) {
     if(major && half>=4 && len>15 && crossings.length<10){
       for(const side of [-1,1]){
         const margin=side===1?end:start;
-        if(margin<2 || margin+6>len)continue;
+        if(crossings.length>=10 || margin<2 || margin+6>len)continue;
         const t=side===1?len-margin-2.5:margin+2.5, q=point(t,0);
         if(occupied(crossings,q,16))continue;
         crossings.push(q);
@@ -152,7 +152,7 @@ export function streetScene(center, roads, buildings) {
     for(let t=a+seed%4;t<b && trees.length<145;t+=major?12:23){
       for(const side of [-1,1]){
         const q=point(t,side*(half+profile.sidewalk*.56));
-        if(occupied(trees,q,7)||occupied(boards,q,4)||inRoad(q,s)||inBuilding(q))continue;
+        if(trees.length>=145 || occupied(trees,q,7)||occupied(boards,q,4)||inRoad(q,s)||inBuilding(q))continue;
         trees.push(q);
         add('tree'+((seed+trees.length)%3),...q,tx,tz);
       }
@@ -161,7 +161,7 @@ export function streetScene(center, roads, buildings) {
     for(let j=0;j<lanes && cars.length<48;j++){
       const side=one||(j<Math.ceil(lanes/2)?-1:1);
       const offset=(j+.5-lanes/2)*lane;
-      for(let t=a+((seed+j*13)%23);t<b && cars.length<48;t+=34+seed%16){
+      for(let t=a+((seed+j*13)%23)+(major?7:0);t<b && cars.length<48;t+=major?24+seed%7:42+seed%14){
         const q=point(t,offset);
         if(occupied(cars,q,3.2)||occupied(crossings,q,6)||inBuilding(q)||inRoad(q,s))continue;
         if(cars.some(([u,v])=>Math.abs((u-q[0])*tz-(v-q[1])*tx)<2.2 &&

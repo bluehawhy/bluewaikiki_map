@@ -153,6 +153,9 @@ void main(){
   } else if(kind==8){
     c=vec3(.016,.018,.034);
     alpha=(1.-smoothstep(.235,.5,length(uv-.5)))*.81;
+    #ifdef MAP_STREET
+    if(world.y>.1) alpha*=.37;
+    #endif
   } else if(kind==9){
     c=color*ambient+.08*noise2(world.xz*vec2(.7,3.));
     c+=vec3(1.,.55,.25)*dusk*exp(-abs(v.x-L.x)*16.);

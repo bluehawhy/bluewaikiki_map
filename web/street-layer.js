@@ -1,7 +1,7 @@
 import {atlas} from './drive/atlas.js';
-import {streetModels} from './drive/world.js?v=street-1231';
-import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231';
-import {mercator,metre,streetScene} from './street-scene.js?v=street-1231';
+import {streetModels} from './drive/world.js?v=street-1231b';
+import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231b';
+import {mercator,metre,streetScene} from './street-scene.js?v=street-1231b';
 import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
 const vertex = `#version 300 es
@@ -17,6 +17,7 @@ flat out int kind;
 uniform mat4 clip;
 uniform vec3 camera;
 uniform vec2 facing;
+uniform bool traffic;
 void main(){
   kind=int(surface.x);
   vec2 dir=placement.zw;
@@ -30,7 +31,11 @@ void main(){
   color=tint;
   gl_Position=clip*vec4(world,1.);
   if(kind==1) gl_Position.z-=.000003*gl_Position.w;
-  if(kind!=1 && kind!=2 && kind!=4 && length(placement.xy-camera.xz)<4.) gl_Position=vec4(2.,2.,2.,1.);
+  // Cull a whole nearby vehicle before it fills the driver's field of view.
+  vec2 delta=placement.xy-camera.xz;
+  bool obstructs=traffic && abs(dot(delta,vec2(facing.y,-facing.x)))<2.3 && length(delta)<12.;
+  if(camera.y<7. && kind!=1 && kind!=2 && kind!=4 && (length(delta)<4. || obstructs))
+    gl_Position=vec4(2.,2.,2.,1.);
 }`;
 
 // Apply translation in double precision before uploading to avoid jitter at zoom 20.
@@ -62,7 +67,7 @@ function renderer(gl) {
     gl.linkProgram(p);
     if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
     const u={};
-    for(const name of ['atlas','size','lens','bearing','pitch','clip','camera','facing','shineEnabled','night'])
+    for(const name of ['atlas','size','lens','bearing','pitch','clip','camera','facing','traffic','shineEnabled','night'])
       u[name]=gl.getUniformLocation(p,name);
     return {p,u};
   }
@@ -151,11 +156,13 @@ function renderer(gl) {
     gl.uniform2f(u.facing,tx,tz);
     gl.uniform3f(u.camera,(x-scene.origin[0])/scene.unit-tx*ahead,distance*Math.cos(pitch),
       (scene.origin[1]-y)/scene.unit-tz*ahead);
+    gl.uniform1i(u.traffic,0);
     gl.bindVertexArray(ground.vao);
     // Keep the illuminated shop fronts and wet street materials at night.
     if(!night)gl.drawArraysInstanced(gl.TRIANGLES,0,ground.count,1);
-    for(const batch of Object.values(models)){
+    for(const [name,batch] of Object.entries(models)){
       if(!batch.amount)continue;
+      gl.uniform1i(u.traffic,name.startsWith('car')?1:0);
       gl.bindVertexArray(batch.vao);
       gl.drawArraysInstanced(gl.TRIANGLES,0,batch.count,batch.amount);
     }
