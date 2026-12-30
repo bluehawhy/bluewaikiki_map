@@ -17,7 +17,13 @@ if (!existsSync(join(source, 'index.html')) || !lstatSync(source).isDirectory())
 // Preserve relative asset references (./main.js, ./site.css, ./styles/*).
 // These resolve correctly under Dashboard's /<slug>/ publication path.
 rmSync(output, { recursive: true, force: true });
-cpSync(source, output, { recursive: true, errorOnExist: true, force: false });
+// The interactive map still uses the atlas, models and shaders.
+const playbackOnly = new Set(['drive.js', 'drive.css', 'renderer.js', 'dashboard.js', 'routes.js']
+  .map(name => join(source, 'drive', name)));
+cpSync(source, output, {
+  recursive: true, errorOnExist: true, force: false,
+  filter: path => !playbackOnly.has(path),
+});
 
 if (!existsSync(join(output, 'index.html'))) {
   throw new Error('Static web build did not produce dist/index.html');

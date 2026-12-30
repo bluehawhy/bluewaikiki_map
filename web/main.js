@@ -1,6 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
 import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=20261230';
-import {FIELD, mountFieldControls} from './field-view.js?v=street-1231b';
+import {FIELD, mountFieldControls} from './field-view.js?v=controls-1231';
 import {mountUserLocation} from './user-location.js?v=20261217h';
 
 const status = document.getElementById('map-status');
@@ -102,6 +102,7 @@ let controller;
 
 function updateStatus(message, kind = '') {
   status.textContent = message;
+  status.parentElement.hidden = kind === 'ready';
   dot.className = 'map-status-panel__dot' + (kind ? ' ' + kind : '');
 }
 
@@ -245,10 +246,3 @@ try {
   console.error('Map preview initialization failed:', error);
   updateStatus('지도를 시작하지 못했습니다. WebGL 지원과 네트워크를 확인해 주세요.', 'error');
 }
-
-// The optional driving view must never block the map or the Jeju itinerary.
-import('./drive/drive.js?v=20261222').then(({mountDrive})=>mountDrive(controller?.map))
-  .catch(error=>{
-    document.getElementById('drive-launch')?.remove();
-    console.warn('Drive view unavailable',error);
-  });

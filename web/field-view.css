@@ -31,9 +31,9 @@
 }
 
 .field-ui .field-light-toggle {min-height:33px; font-size:11px; background:#223e46; border-color:#41616b; color:#ecf6f6}
-.field-ui .field-light-toggle[aria-pressed="false"] {color:#51676a; background:#fff}
+.trip .field-ui .field-light-toggle[aria-pressed="false"] {color:#51676a; background:#fff}
 
-/* Field view has its own streetscape chrome; keep the original flat map UI. */
+/* The itinerary page retains the collapsible street controls. */
 .field-place {display:grid; gap:2px; padding:9px 11px; border-radius:10px;
   color:#f7f3e8; background:#19242be8; border:1px solid #ffffff31; text-align:right;}
 .field-place strong {font-size:14px}
@@ -43,19 +43,13 @@
 .field-on .field-ui .field-toggle[aria-pressed="true"] {background:#fbf8ec; color:#192a36; border-color:#f1edde}
 .field-on .field-ui .field-light-toggle[aria-pressed="false"] {color:#d9dfe3; background:#344149}
 .field-on .field-ui .field-caption {color:#eef5fa; background:#182732dc; max-width:235px}
-.map-page.field-on .map-status-panel {visibility:hidden}
-.map-page.field-on .map-heading {background:#172630ed;color:#f8f4eb;border-color:#aabbca88}
-.map-page.field-on .map-brand span:not(.map-brand__symbol) {color:#ced9df}
-.map-page.field-on .map-heading a {background:#263842;color:#fbf6ec}
 @media(max-width:650px) {
   .field-on .field-ui {gap:5px}
   .field-on .field-place {padding:6px 9px}
-  .map-page.field-on .field-ui {bottom:max(36px, calc(env(safe-area-inset-bottom) + 31px))}
 }
 @media(max-height:450px) and (max-width:800px) {
   .field-place {display:none}
 }
-.map-page.field-on .map-brand strong {color:#f7f4eb}
 
 .field-material-tools {display:flex; gap:5px}
 .field-ui .field-road-view {min-height:33px; font-size:11px}
@@ -75,52 +69,35 @@
   }
 }
 @media(max-width:650px) {
-  .map-page.field-on .field-ui {bottom:max(66px, calc(env(safe-area-inset-bottom) + 61px))}
   .trip.field-on:not(.field-list-open) .field-trip-toggle:not([hidden]) {
     bottom:max(125px, calc(env(safe-area-inset-bottom) + 117px));
   }
 }
-@media(max-width:380px) {
-  .map-page.field-on .map-heading a {
-    min-width:0; max-width:82px; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  }
-  .map-page.field-on .map-heading {gap:5px;padding-left:10px;padding-right:7px}
-  .map-page.field-on .map-brand {min-width:0}
-  .map-page.field-on .map-brand span:not(.map-brand__symbol) {
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
-  }
-}
 
-/* Keep the vanishing point and the foreground clear on portrait screens. */
-.map-page.field-on .map-heading,
-.map-page.field-on .field-place,
-.map-page.field-on .field-toggle,
-.map-page.field-on .map-actions__settings,
-.map-page.field-on .map-actions__divider {display:none}
-.map-page.field-on #drive-launch,
-.map-page.field-on .map-actions {
-  top:max(14px,calc(env(safe-area-inset-top) + 10px));
-  background:#101e32df; border:1px solid #ffffff42;
-  border-radius:24px; color:white; backdrop-filter:blur(12px);
-}
-.map-page.field-on .map-actions {width:auto; flex-direction:row; padding:0 4px}
-.map-page.field-on .map-actions button {color:#fff; height:42px; width:40px; border-radius:22px}
-.map-page.field-on .map-actions .map-actions__mode {background:#eef8fc;color:#102033;font-size:13px;height:35px}
-.map-page.field-on .map-actions__zoom {background:transparent;color:white;width:37px}
-.map-page.field-on .map-actions__zoom span {color:#bdd4e2}
-.map-page.field-on .field-ui {
+/* Main map controls have the same footprint in plan, overview and street views. */
+.map-page .field-ui {
   left:50%; right:auto; transform:translateX(-50%); justify-items:center;
-  bottom:max(38px,calc(env(safe-area-inset-bottom) + 30px)); gap:6px;
+  width:max-content; bottom:max(38px,calc(env(safe-area-inset-bottom) + 30px)); gap:6px;
 }
-.map-page.field-on .field-tools,.map-page.field-on .field-material-tools {
-  border-radius:26px; padding:3px; background:#101e32db;
+.map-page .field-tools, .map-page .field-material-tools {
+  border-radius:26px; padding:3px; background:var(--toolbar);
   border:1px solid #ffffff42; backdrop-filter:blur(10px);
+  box-shadow:0 3px 12px #13212c25;
 }
-.map-page.field-on .field-ui button {border:none;background:none;border-radius:24px;box-shadow:none}
-.map-page.field-on .field-ui button:hover {background:#ffffff22}
-.map-page.field-on .field-tools button[data-field=forward]{color:#102033;background:#88e6cf}
-.map-page.field-on .field-ui .field-caption {border-radius:12px;padding:4px 10px;text-align:center}
-@media(max-width:365px){
-  .map-page.field-on #drive-launch {padding:0 9px;font-size:12px;gap:3px}
-  .map-page.field-on .map-actions button {width:35px}
+.map-page .field-ui button {
+  color:#f5fbff; border:none; background:none; border-radius:24px; box-shadow:none;
+  min-height:42px; min-width:42px; white-space:nowrap;
+}
+.map-page .field-material-tools button {width:76px; padding:0 5px; font-size:12px; min-height:36px}
+.map-page .field-ui button:focus-visible {outline-color:#88e6cf}
+.map-page .field-ui button:disabled {opacity:.58; cursor:default}
+.map-page .field-ui button:enabled:hover {background:#ffffff22}
+.map-page .field-tools button[data-field=forward] {color:#102033; background:#88e6cf}
+.map-page .field-ui .field-caption {
+  background:#101e32db; color:white; width:246px; max-width:100%; border-radius:12px;
+  padding:4px 10px; text-align:center;
+}
+@media(max-height:450px) and (min-width:560px) {
+  .map-page .field-ui {display:flex; align-items:center}
+  .map-page .field-caption {display:none}
 }

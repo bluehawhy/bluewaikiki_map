@@ -70,7 +70,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   const streetscape = attachStreetscape(map);
   const city = attachStreetLayer(map);
   const laneIndex = attachOsmLanes(map);
-  const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
+  const light = attachSurfaceLight(map, {onAvailability: enabled => onLight(enabled,active),sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
   function renderTimeOfDay() {
     if (!active) return;
     for (const [i,[id,property,day]] of GROUND.entries()) if(map.getLayer(id))
@@ -218,13 +218,13 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     toggleLight() {reflections = !reflections; city.lighting(neon,reflections); facades.setReflections(reflections); curb.setEnabled(active && neon && reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
-      if (active) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
+      if (active || overviewCamera) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
     },
     resetBearing() {
-      if (active) map.easeTo({bearing:0,duration:reducedMotion()?0:220});
+      if (active || overviewCamera) map.easeTo({bearing:0,duration:reducedMotion()?0:220});
     },
     walk(metres) {
-      if (active) map.easeTo({center: stepToward(map.getCenter(), map.getBearing(), metres),
+      if (active || overviewCamera) map.easeTo({center: stepToward(map.getCenter(), map.getBearing(), metres),
         duration: reducedMotion() ? 0 : 420});
     },
     destroy() {
@@ -262,10 +262,34 @@ export function mountFieldControls(map, mount, onChange, overviewCamera) {
   const materialTools = mount.querySelector('.field-material-tools');
   const roadView = mount.querySelector('.field-road-view');
   const hint=caption.textContent;
-  const field = attachFieldView(map, {overviewCamera, onLight(enabled) {
+  const nightToggle = mount.querySelector('.field-night-toggle');
+  // The main map keeps a single dock across all scales. The itinerary map
+  // has its own toggle and collapsible trip panel.
+  const fixed = Boolean(overviewCamera);
+  function syncDock(active) {
+    nightToggle.disabled = lightToggle.disabled = !active;
+    caption.textContent = active ? hint : '야간과 반사 설정은 3D 현장에서 사용할 수 있어요';
+  }
+  if (fixed) {
+    toggle.hidden = true;
+    roadView.textContent = '3D 현장';
+    roadView.title = '가까운 도로를 따라 전방 보기';
+    panel.setAttribute('aria-label', '지도 이동 및 회전');
+    panel.hidden = materialTools.hidden = caption.hidden = false;
+    panel.inert = materialTools.inert = true;
+    lightToggle.setAttribute('aria-pressed', 'true');
+    syncDock(false);
+  }
+  const field = attachFieldView(map, {overviewCamera, onLight(enabled, active) {
+    if (fixed && !active) return;
     lightToggle.setAttribute('aria-pressed', String(enabled));
     lightToggle.textContent = enabled ? '반사 끄기' : '반사 켜기';
   }, onChange(active, options) {
+    if (fixed) {
+      syncDock(active);
+      onChange?.(active, options);
+      return;
+    }
     if (!active && (panel.contains(document.activeElement) || materialTools.contains(document.activeElement))) toggle.focus();
     mount.parentElement?.classList.toggle('field-on', active);
     toggle.textContent = active ? '평면 보기' : '3D 현장';
@@ -277,9 +301,11 @@ export function mountFieldControls(map, mount, onChange, overviewCamera) {
     caption.hidden = !active;
     onChange?.(active, options);
   }});
-  map.once('load', () => {toggle.disabled = false;});
+  map.once('load', () => {
+    toggle.disabled = false;
+    if (fixed) panel.inert = materialTools.inert = false;
+  });
   toggle.addEventListener('click', () => field.isActive() ? field.exit() : field.enter());
-  const nightToggle=mount.querySelector('.field-night-toggle');
   nightToggle.addEventListener('click', () => {
     const night=field.toggleNight();
     nightToggle.setAttribute('aria-pressed',String(night));
@@ -288,7 +314,11 @@ export function mountFieldControls(map, mount, onChange, overviewCamera) {
   });
   lightToggle.addEventListener('click', () => field.toggleLight());
   roadView.addEventListener('click', () => {
-    caption.textContent=field.followRoad() ? hint : '가까운 지상 도로가 없어요. 도로 쪽으로 지도를 이동해 주세요.';
+    if (!field.isActive()) {
+      field.enter();
+      return;
+    }
+    caption.textContent=field.followRoad() ? hint : '가까운 도로가 없어요. 도로 쪽으로 이동해 주세요.';
   });
   panel.addEventListener('click', ({target}) => {
     const cmd = target.closest('button')?.dataset.field;
