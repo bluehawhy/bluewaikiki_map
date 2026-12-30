@@ -1,5 +1,6 @@
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
 import {attachFeatureInspector} from './feature-inspector.js?v=20261217';
+import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=20261230';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
   zoom: 14,
@@ -26,7 +27,7 @@ const BUILDING_OPACITY_EXPRESSION = ['case', HAS_BUILDING_DATA,
   BUILDING_DATA_OPACITY, BUILDING_OPACITY];
 const BUILDING_LAYER = 'bluewaikiki-3d-buildings';
 const BUILDING_DATA_LAYER = 'bluewaikiki-3d-buildings-with-data';
-const THREE_D_VIEW = Object.freeze({pitch: 58, bearing: -16, minZoom: 15.5});
+const THREE_D_VIEW = Object.freeze({bearing: -16, minZoom: 15.5});
 
 // Adjustable road surface thickness and centerline width.
 // 'road' is the visual multiplier relative to the original 1x road design.
@@ -115,7 +116,7 @@ export function createMap({
     zoom: INITIAL_VIEW.zoom,
     minZoom: 3,
     maxZoom: 20,
-    maxPitch: 85,
+    maxPitch: MAX_PITCH,
     antialias: true,
     attributionControl: false,
     dragRotate: false,
@@ -124,6 +125,7 @@ export function createMap({
   });
   map.addControl(new lib.AttributionControl({compact: true}), 'bottom-right');
   map.touchZoomRotate.disableRotation();
+  const camera = createDriveCamera(map);
   const inspector = attachFeatureInspector(map, {
     onSelect: onFeatureSelect,
     onClear: onFeatureClear,
@@ -152,7 +154,7 @@ export function createMap({
 
   function viewOptions(is3D, includeCenter = false) {
     const view = {
-      pitch: is3D ? THREE_D_VIEW.pitch : 0,
+      pitch: 0,
       bearing: is3D ? THREE_D_VIEW.bearing : 0,
       zoom: is3D ? Math.max(map.getZoom(), THREE_D_VIEW.minZoom) : map.getZoom(),
       duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0 : 700,
@@ -161,6 +163,7 @@ export function createMap({
       view.center = [...INITIAL_VIEW.center];
       view.zoom = is3D ? THREE_D_VIEW.minZoom : INITIAL_VIEW.zoom;
     }
+    if (is3D) view.pitch = camera.pitchAt(view.zoom);
     return view;
   }
 
@@ -228,15 +231,19 @@ export function createMap({
   map.on('error', event => onError?.(event?.error || new Error('Map tile unavailable')));
 
   const controller = {
-    map,
+    map, camera,
     zoomIn: () => map.zoomIn(),
     zoomOut: () => map.zoomOut(),
     reset: () => map.flyTo({...viewOptions(threeDEnabled, true), essential: true}),
     set3DEnabled(enabled) {
       threeDEnabled = Boolean(enabled);
-      if (map.isStyleLoaded()) updateBuildingLayers();
+      updateBuildingLayers();
       inspector.set3DEnabled(threeDEnabled);
-      map.easeTo(viewOptions(threeDEnabled));
+      if (threeDEnabled) camera.enter(viewOptions(true));
+      else {
+        camera.exit();
+        map.easeTo(viewOptions(false));
+      }
       onModeChange?.(threeDEnabled);
       return threeDEnabled;
     },
@@ -244,10 +251,13 @@ export function createMap({
       return controller.set3DEnabled(!threeDEnabled);
     },
     is3DEnabled: () => threeDEnabled,
-    setFieldEnabled(enabled) {
+    setFieldEnabled(enabled, {flat = false} = {}) {
       fieldEnabled = Boolean(enabled);
-      inspector.set3DEnabled(fieldEnabled || threeDEnabled);
-      if (!fieldEnabled && map.isStyleLoaded()) updateBuildingLayers();
+      // The street layer and the overview share the same 3D mode button.
+      threeDEnabled = fieldEnabled || (threeDEnabled && !flat);
+      onModeChange?.(threeDEnabled);
+      inspector.set3DEnabled(threeDEnabled);
+      if (!fieldEnabled) updateBuildingLayers();
     },
     setRoadStyleWidths(next) {
       roadStyleWidths = normalizeRoadStyleWidths({...roadStyleWidths, ...next});
@@ -258,6 +268,7 @@ export function createMap({
     clearFeatureSelection: () => inspector.clear(),
     resize: () => map.resize(),
     destroy: () => {
+      camera.exit();
       inspector.destroy();
       map.remove();
     },

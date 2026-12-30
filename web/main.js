@@ -1,6 +1,6 @@
 import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=field-20261217e';
-import {mountFieldControls} from './field-view.js?v=20261219-curb';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=20261230';
+import {FIELD, mountFieldControls} from './field-view.js?v=20261230';
 import {mountUserLocation} from './user-location.js?v=20261217h';
 
 const status = document.getElementById('map-status');
@@ -108,10 +108,10 @@ function updateStatus(message, kind = '') {
 function updateModeButton(is3D) {
   modeButton.textContent = is3D ? '2D' : '3D';
   modeButton.setAttribute('aria-pressed', String(is3D));
-  modeButton.setAttribute('aria-label', is3D ? '2D 평면 지도 보기' : '3D 건물 보기');
-  modeButton.title = is3D ? '2D 지도로 전환' : '3D 건물 보기';
+  modeButton.setAttribute('aria-label', is3D ? '2D 평면 지도 보기' : '3D 지도 보기');
+  modeButton.title = is3D ? '2D 지도로 전환' : '3D 지도 보기';
   updateStatus(is3D
-    ? '3D 건물 모드 · 건물 높이는 OpenMapTiles 기반입니다.'
+    ? '3D 지도 · 확대하면 도로 전방, 축소하면 45°로 보여요.'
     : '2D 지도 모드 · 도로나 건물을 눌러 속성을 확인하세요.', 'ready');
 }
 
@@ -227,16 +227,18 @@ try {
 
   document.getElementById('zoom-in').addEventListener('click', controller.zoomIn);
   document.getElementById('zoom-out').addEventListener('click', controller.zoomOut);
-  const field = mountFieldControls(controller.map, document.getElementById('field-ui'), enabled => {
-    controller.setFieldEnabled(enabled);
-    if (enabled) updateStatus('3D 현장 · 화면을 돌려 도로와 건물을 둘러보세요.', 'ready');
-    else updateModeButton(controller.is3DEnabled());
-  });
+  const field = mountFieldControls(controller.map, document.getElementById('field-ui'), (enabled, options) => {
+    controller.setFieldEnabled(enabled, options);
+  }, controller.camera);
   mountUserLocation(controller.map,maplibregl,document.getElementById('user-location'),{
     isField:field.isActive,trigger:document.getElementById('locate-me'),
   });
   modeButton?.addEventListener('click', () => {
-    field.exit({camera:false});
+    if (!controller.is3DEnabled() && controller.map.getZoom() >= FIELD.enterZoom) {
+      field.enter({align:false});
+      return;
+    }
+    if (controller.is3DEnabled()) field.exit({camera:false});
     controller.toggle3D();
   });
 } catch (error) {

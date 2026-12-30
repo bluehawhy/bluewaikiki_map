@@ -1,14 +1,15 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
+import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=20261230';
 import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
 import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
 import {attachFacades} from './field-facades.js?v=20261219-curb';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=20261219-curb';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=20261230';
 
 import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 
-export const FIELD = Object.freeze({enterZoom: 17.5, exitZoom: 16.7, pitch: 82, streetZoom: 19.2, stepMetres: 35});
+export const FIELD = Object.freeze({enterZoom: OVERVIEW_ZOOM, exitZoom: 16.7, streetZoom: STREET_ZOOM, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
 const flatLayers = ['buildings', 'road-labels', 'road-number-labels',
   'bluewaikiki-3d-buildings', 'bluewaikiki-3d-buildings-with-data'];
@@ -60,8 +61,9 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
   return [((lambda / rad + 540) % 360) - 180, phi / rad];
 }
 
-export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} = {}) {
-  let ready = false, active = false, armed = true, view, appearance, reflections = true, neon = true;
+export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLight = () => {}} = {}) {
+  const drive = overviewCamera ?? createDriveCamera(map);
+  let ready = false, active = false, armed = true, view, appearance, reflections = true, neon = false;
   const curb=attachCurbReflections(map,STREET.edge);
   const facades=attachFacades(map,{onWindows: data=>curb.update(data.features)});
   const streetscape = attachStreetscape(map);
@@ -128,11 +130,11 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
   function enter({align=true}={}) {
     if (!ready || active) return false;
     const zoom = map.getZoom();
-    view = {pitch: map.getPitch(), bearing: map.getBearing(),zoom};
+    view = {bearing: map.getBearing(), zoom, align, approaching: align && zoom < FIELD.enterZoom};
     // Find the road before changing the pitch (the flat view has more nearby tiles).
     // A zoom-triggered entry never moves away from the spot the user selected.
     const street=align && map.querySourceFeatures && map.getSource('openmaptiles')
-      ? streetCamera(enrichedRoads(map),map.getCenter(),view.bearing,85) : undefined;
+      ? streetCamera(enrichedRoads(map),map.getCenter(), view.bearing, 85, drive.lookAhead(map.getCenter().lat)) : undefined;
     const touch=map.touchZoomRotate;
     view.dragRotate=map.dragRotate?.isEnabled?.();
     map.dragRotate?.enable();
@@ -140,9 +142,16 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     active = true;
     applyStyle();
     onChange(true);
-    map.easeTo({pitch: FIELD.pitch, zoom: Math.max(zoom, FIELD.streetZoom),
-      bearing: street?.bearing ?? (Math.abs(view.bearing) > .1 ? view.bearing : -18),
-      ...(street ? {center:street.center} : {}), duration: reducedMotion() ? 0 : 540});
+    // Crossing the detail threshold in 3D only swaps layers. Keep the
+    // current zoom, center and bearing even during a continuous pinch.
+    if (align || !drive.isActive()) {
+      drive.enter({
+        zoom: align ? FIELD.streetZoom : zoom,
+        bearing: street?.bearing ?? view.bearing,
+        ...(street && {center: street.center}),
+        duration: reducedMotion() ? 0 : 540,
+      });
+    }
     return true;
   }
   function exit({manual = true, camera = true} = {}) {
@@ -150,29 +159,45 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     if (!active) return false;
     active = false;
     restoreStyle();
-    onChange(false);
+    const flat = camera && (manual || !overviewCamera);
+    if (flat) drive.exit();
+    onChange(false, {flat});
     if (view.dragRotate===false) map.dragRotate?.disable();
     // Both map entry points keep pinch zoom but disable twist outside field mode.
     map.touchZoomRotate?.disableRotation();
-    if (camera) map.easeTo({pitch:view.pitch,bearing:view.bearing,...(manual && {zoom:view.zoom}),duration: reducedMotion() ? 0 : 420});
+    if (flat) map.easeTo({pitch: 0, bearing: overviewCamera ? 0 : view.bearing,
+      ...(manual && view.align && {zoom: view.zoom}), duration: reducedMotion() ? 0 : 420});
     return true;
   }
-  function onZoomEnd() {
+  function syncDetail() {
     const zoom = map.getZoom();
     if (zoom <= FIELD.exitZoom) {
       armed = true;
       if (active) exit({manual: false});
-    } else if (ready && armed && !active && zoom >= FIELD.enterZoom) enter({align:false});
+    } else if (ready && (armed || drive.isActive()) && !active && zoom >= FIELD.enterZoom) enter({align:false});
+  }
+  // With a continuous overview camera, no transition animation is needed
+  // to swap the street detail layers. Never start an ease during a gesture.
+  function onZoom() {
+    if (!overviewCamera?.isActive()) return;
+    if (active && view.approaching) {
+      if (map.getZoom() < FIELD.enterZoom) return;
+      view.approaching = false;
+    }
+    syncDetail();
   }
   const onLoad = () => {ready = true;};
   map.on('load', onLoad);
   map.on('style.load', applyStyle);
-  map.on('zoomend', onZoomEnd);
+  map.on('zoom', onZoom);
+  map.on('zoomend', syncDetail);
   return {
     enter, exit, isActive: () => active,
     isNight: () => neon,
     toggleNight() {neon=!neon;renderTimeOfDay();return neon;},
-    followRoad:()=>streetscape.lookDownRoad({pitch:FIELD.pitch,zoom:Math.max(map.getZoom(),FIELD.streetZoom)}),
+    followRoad: () => streetscape.lookDownRoad({
+      pitch: drive.pitchAt(FIELD.streetZoom), zoom: FIELD.streetZoom,
+    }, drive.lookAhead(map.getCenter().lat)),
     toggleLight() {reflections = !reflections; facades.setReflections(reflections); curb.setEnabled(active && neon && reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
@@ -187,16 +212,18 @@ export function attachFieldView(map, {onChange = () => {}, onLight = () => {}} =
     },
     destroy() {
       exit({camera:false});
-      map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', onZoomEnd);
+      if (!overviewCamera) drive.exit();
+      map.off('zoom', onZoom);
+      map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', syncDetail);
       light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
     },
   };
 }
 
-export function mountFieldControls(map, mount, onChange) {
-  if (!mount) return attachFieldView(map, {onChange});
+export function mountFieldControls(map, mount, onChange, overviewCamera) {
+  if (!mount) return attachFieldView(map, {onChange, overviewCamera});
   mount.innerHTML = `<button class="field-toggle" type="button" aria-pressed="false" disabled>3D 현장</button>
-    <div class="field-place" hidden><strong>3D 현장</strong><span>비 오는 밤 · 네온 거리</span></div>
+    <div class="field-place" hidden><strong>3D 현장</strong><span>맑은 낮 · 거리 보기</span></div>
     <div class="field-tools" hidden role="group" aria-label="현장 시점 이동">
       <button type="button" data-field="left" aria-label="왼쪽 보기" title="왼쪽 보기">↶</button>
       <button type="button" data-field="forward" aria-label="앞으로 35미터" title="앞으로 35미터">↑</button>
@@ -206,10 +233,10 @@ export function mountFieldControls(map, mount, onChange) {
     </div>
     <div class="field-material-tools" hidden>
       <button class="field-road-view" type="button" title="가까운 지상 도로 방향으로 정렬">도로 방향</button>
-      <button class="field-night-toggle" type="button" aria-pressed="true">낮 보기</button>
+      <button class="field-night-toggle" type="button" aria-pressed="false">밤 보기</button>
       <button class="field-light-toggle" type="button" aria-pressed="false">반사 끄기</button>
     </div>
-    <small class="field-caption" aria-live="polite" hidden>두 손가락 / 우클릭 드래그로 회전 · 시설은 지도 기반 연출</small>`;
+    <small class="field-caption" aria-live="polite" hidden>확대하면 전방 보기 · 축소하면 45° 조감도</small>`;
   const toggle = mount.querySelector('.field-toggle');
   const panel = mount.querySelector('.field-tools');
   const caption = mount.querySelector('.field-caption');
@@ -218,10 +245,10 @@ export function mountFieldControls(map, mount, onChange) {
   const materialTools = mount.querySelector('.field-material-tools');
   const roadView = mount.querySelector('.field-road-view');
   const hint=caption.textContent;
-  const field = attachFieldView(map, {onLight(enabled) {
+  const field = attachFieldView(map, {overviewCamera, onLight(enabled) {
     lightToggle.setAttribute('aria-pressed', String(enabled));
     lightToggle.textContent = enabled ? '반사 끄기' : '반사 켜기';
-  }, onChange(active) {
+  }, onChange(active, options) {
     if (!active && (panel.contains(document.activeElement) || materialTools.contains(document.activeElement))) toggle.focus();
     mount.parentElement?.classList.toggle('field-on', active);
     toggle.textContent = active ? '평면 보기' : '3D 현장';
@@ -231,7 +258,7 @@ export function mountFieldControls(map, mount, onChange) {
     materialTools.hidden = !active;
     caption.textContent=hint;
     caption.hidden = !active;
-    onChange?.(active);
+    onChange?.(active, options);
   }});
   map.once('load', () => {toggle.disabled = false;});
   toggle.addEventListener('click', () => field.isActive() ? field.exit() : field.enter());
@@ -240,7 +267,7 @@ export function mountFieldControls(map, mount, onChange) {
     const night=field.toggleNight();
     nightToggle.setAttribute('aria-pressed',String(night));
     nightToggle.textContent=night?'낮 보기':'밤 보기';
-    place.querySelector('span').textContent=night?'비 오는 밤 · 네온 거리':'맑은 아침 · 거리 보기';
+    place.querySelector('span').textContent=night?'비 오는 밤 · 네온 거리':'맑은 낮 · 거리 보기';
   });
   lightToggle.addEventListener('click', () => field.toggleLight());
   roadView.addEventListener('click', () => {

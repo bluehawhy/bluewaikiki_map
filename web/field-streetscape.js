@@ -137,7 +137,7 @@ export function streetFurniture(roads,buildings,center,{limit=85,radius=200}={})
 
 // The near-street view chooses the closest actual road segment and the
 // direction nearest to the current view. Never snap across a neighborhood.
-export function streetCamera(roads,center,bearing,maxDistance=55) {
+export function streetCamera(roads,center,bearing,maxDistance=55,lookAhead=0) {
   const scale=metres*Math.cos(center.lat*Math.PI/180);
   const here=boundsToGrid([center.lng,center.lat],scale);
   let best,score=Infinity;
@@ -158,9 +158,18 @@ export function streetCamera(roads,center,bearing,maxDistance=55) {
       if (d>maxDistance || weight>=score)continue;
       const sourceBearing=Math.atan2(dx,dy)*180/Math.PI;
       const delta=((sourceBearing-bearing+540)%360)-180;
-      const heading=bearing+(Math.abs(delta)<=90?delta:delta+(delta>0?-180:180));
+      const oneWay = String(p.oneway);
+      const direction = oneWay === '-1' ? -1 : ['1','yes','true'].includes(oneWay) ? 1 :
+        Math.abs(delta) <= 90 ? 1 : -1;
+      const tx = direction * dx / n, ty = direction * dy / n;
+      // Place the eye on the road, not a focal length behind the chosen
+      // segment. Offset right of the centerline onto the first travel lane.
+      const divided = profile.lanes > 1 && !['1','-1','yes','true'].includes(oneWay);
+      const right = divided ? Math.min(1.8, profile.asphalt / (2 * profile.lanes)) : 0;
+      const x = point[0] + tx * lookAhead + ty * right;
+      const y = point[1] + ty * lookAhead - tx * right;
       score=weight;
-      best={center:[point[0]/scale,point[1]/metres],bearing:heading};
+      best={center:[x / scale, y / metres], bearing:Math.atan2(tx,ty)*180/Math.PI};
     }
   }
   return best;
@@ -208,10 +217,10 @@ export function attachStreetscape(map) {
     map.setLayoutProperty(FURNITURE,'visibility','visible');queue();
   }
   map.on('moveend',queue);map.on('sourcedata',tiles);
-  return {setActive,lookDownRoad(camera={}) {
+  return {setActive,lookDownRoad(camera={}, lookAhead=0) {
     if(!active || !map.querySourceFeatures) return false;
     const view=streetCamera(enrichedRoads(map),
-      map.getCenter(),map.getBearing());
+      map.getCenter(),map.getBearing(),55,lookAhead);
     if(!view) return false;
     map.easeTo({...view,...camera,duration:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches?0:420});
     return true;
