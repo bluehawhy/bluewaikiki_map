@@ -154,7 +154,8 @@ export function streetCamera(roads,center,bearing,maxDistance=55,lookAhead=0) {
       const along=Math.min(1,Math.max(0,((here[0]-a[0])*dx+(here[1]-a[1])*dy)/(n*n)));
       const point=[a[0]+along*dx,a[1]+along*dy];
       const d=Math.hypot(point[0]-here[0],point[1]-here[1]);
-      const weight=d+(profile.asphalt>=12?0:8);
+      const boulevard = ['primary','secondary','tertiary','trunk'].includes(p.class);
+      const weight = d + (boulevard ? 0 : Math.min(85,maxDistance*.65)) + Math.max(0,30-n);
       if (d>maxDistance || weight>=score)continue;
       const sourceBearing=Math.atan2(dx,dy)*180/Math.PI;
       const delta=((sourceBearing-bearing+540)%360)-180;
@@ -165,7 +166,9 @@ export function streetCamera(roads,center,bearing,maxDistance=55,lookAhead=0) {
       // Place the eye on the road, not a focal length behind the chosen
       // segment. Offset right of the centerline onto the first travel lane.
       const divided = profile.lanes > 1 && !['1','-1','yes','true'].includes(oneWay);
-      const right = divided ? Math.min(1.8, profile.asphalt / (2 * profile.lanes)) : 0;
+      const laneWidth = boulevard ? 3.6 : 3.1;
+      const right = divided ? (profile.lanes % 2 ? 1 : .5)*laneWidth :
+        (profile.lanes % 2 ? 0 : .5)*laneWidth;
       const x = point[0] + tx * lookAhead + ty * right;
       const y = point[1] + ty * lookAhead - tx * right;
       score=weight;

@@ -73,11 +73,15 @@ const edges=`float line(float x,float w){
   return 1.-smoothstep(w-f,w+f,abs(x));
 }
 `;
-export const worldFragment=common+edges+`
+const surfaceFragment=common+edges+`
 in vec3 world,eye,n,color;
 in vec2 uv;
 flat in int kind;
 out vec4 pixel;
+#ifdef MAP_STREET
+uniform float shineEnabled;
+uniform float night;
+#endif
 float hash(vec2 a){return fract(sin(dot(mod(a,207.),vec2(41.1,84.3)))*5781.42);}
 float shade(){
   // Afternoon light broken up by blocks on the right of the avenue.
@@ -95,7 +99,12 @@ void main(){
   vec3 c=color*light;
   float alpha=1.;
   if(kind==1){
+    #ifdef MAP_STREET
+    float x=uv.x;
+    if(shineEnabled<.5) r=vec3(0.,.25,1.);
+    #else
     float x=abs(n.x)>.5?world.z:world.x;
+    #endif
     vec2 p=vec2(x*.69,world.y*.286);
     vec2 id=floor(p),q=fract(p);
     float style=fract(color.r*17.);
@@ -113,7 +122,11 @@ void main(){
     if(dusk>.5&&blind>.93)c+=vec3(.69,.41,.13)*(1.-max(wide,frame));
     c*=.58+.42*smoothstep(0.,12.,world.y);
   } else if(kind==2 || kind==4){
+    #ifdef MAP_STREET
+    vec2 p=uv;
+    #else
     vec2 p=world.xz;
+    #endif
     float grit=noise2(p*155.)-.5;
     float grain=noise2(p*18.)-.5;
     float stripe=sin(p.x*3.49+.07*sin(p.y*.27));
@@ -121,7 +134,11 @@ void main(){
     c=asphalt*(ambient+mix(vec3(.34,.324,.29),vec3(.175,.094,.048),dusk)*(1.-shade()));
     c*=1.-.34*shade();
     if(kind==2) {
+      #ifdef MAP_STREET
+      c+=vec3(.09,.095,.105)*pow(1.-abs(v.y),4.)*shineEnabled;
+      #else
       c+=vec3(.09,.095,.105)*pow(1.-abs(v.y),4.);
+      #endif
       c+=vec3(.59,.293,.138)*dusk*exp(-abs(r.x-L.x)*12.-abs(r.y-L.y)*10.)*(.69+.6*grain);
     }
   } else if(kind==3){
@@ -148,7 +165,27 @@ void main(){
   vec3 distanceColor=mix(haze(),vec3(.63,.57,.63),dusk*.65);
   c=mix(c,distanceColor,fog);
   c+=vec3(1.,.62,.25)*dusk*.21*exp(-distance(v,L)*11.);
+  #ifdef MAP_STREET
+  if(night>.5 && kind!=5) c*=vec3(.28,.34,.46);
+  pixel=vec4(c*alpha,alpha);
+  #else
   pixel=vec4(c,alpha);
+  #endif
+}`;
+export const worldFragment=surfaceFragment;
+export const streetFragment=surfaceFragment.replace('#version 300 es','#version 300 es\n#define MAP_STREET');
+export const streetSky=common+`
+uniform float pitch;
+uniform float bearing;
+uniform float lens;
+out vec4 pixel;
+void main(){
+  vec2 p=(gl_FragCoord.xy-.5*size)/lens;
+  float up=p.y*sin(pitch)-cos(pitch);
+  if(up<0.)discard;
+  float forward=sin(pitch)+p.y*cos(pitch);
+  vec3 ray=normalize(vec3(p.x*cos(bearing)+forward*sin(bearing),up,forward*cos(bearing)-p.x*sin(bearing)));
+  pixel=vec4(sky(ray),1.);
 }`;
 export const finishFragment=common+edges+`
 in vec2 uv;

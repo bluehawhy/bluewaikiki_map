@@ -2,7 +2,12 @@
 const {sin,cos,PI}=Math;
 const BODY=0, WALL=1, ROAD=2, GLASS=3, PAINT=4, LAMP=5, LEAVES=6, SIGN=7, SHADE=8, SEA=9, METAL=10;
 const steel=0x9fa9b1, ivory=0xe5e4dc, black=0x151b23;
-export function buildWorld({bridge, lanes, opposing, length, local}) {
+// Map mode reuses these meshes without generating the fictional drive route.
+export function streetModels() {
+  return buildWorld({lanes: 1, opposing: 0, length: 0, modelsOnly: true});
+}
+
+export function buildWorld({bridge, lanes, opposing, length, local, modelsOnly = false}) {
   let seed=1738;
   const rand=()=> (seed=seed*16807%2147483647)/2147483647;
   const pick=a=>a[Math.floor(rand()*a.length)];
@@ -164,6 +169,34 @@ export function buildWorld({bridge, lanes, opposing, length, local}) {
       beam([x,height(z),z],[x,height(z+5),z+5],.36,ivory);
       if(z%15===0)beam([x,0,z],[x,height(z),z],.087,steel,4);
     }
+  }
+  if (modelsOnly) {
+    const model = draw => {
+      data = [];
+      draw();
+      return new Float32Array(data);
+    };
+    const cars = [0xf6f5f0,0x273340,0x8d9dab,0x315278,0xbbc0c6,0x782d30]
+      .map((color,i) => model(() => vehicle(0,color,i%2)));
+    const trees = [0,1,2].map(() => model(() => tree(0,0)));
+    const signal = model(() => {
+      beam([0,0,0],[0,6.4,0],.11,steel);
+      beam([0,6.1,0],[-6.2,6.1,0],.085,steel);
+      for(const x of [-2.2,-5.3]){
+        box(x,5.8,0,1.7,.51,.28,black);
+        for(let i=0;i<4;i++){
+          box(x-.6+i*.4,5.8,-.15,.3,.3,.04,i===3?0x3affb9:0x283537,i===3?LAMP:BODY);
+          box(x-.6+i*.4,5.99,-.23,.36,.05,.29,black);
+        }
+      }
+    });
+    const board = model(() => {
+      beam([0,0,0],[0,8,0],.14,steel);
+      beam([0,7.55,0],[-5.9,7.55,0],.10,steel);
+      box(-3.5,7.55,-.19,4.6,2.28,.16,steel);
+      sign(-3.5,7.55,-.29,4.5,2.2,7);
+    });
+    return {cars, trees, signal, board};
   }
   for(let z=-60;z<end;z+=120){
     for(let i=-60;i<60;i+=10){

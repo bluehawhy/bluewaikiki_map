@@ -1,11 +1,12 @@
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
+import {attachStreetLayer} from './street-layer.js?v=street-1231';
 import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=20261230';
 import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
 import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
 import {attachFacades} from './field-facades.js?v=20261219-curb';
 import {FLAT_STREET_LAYERS,STREET,showFieldRoads} from './field-roads.js?v=street-20261217f';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=20261230';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=street-1231';
 
 import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 
@@ -67,6 +68,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   const curb=attachCurbReflections(map,STREET.edge);
   const facades=attachFacades(map,{onWindows: data=>curb.update(data.features)});
   const streetscape = attachStreetscape(map);
+  const city = attachStreetLayer(map);
   const laneIndex = attachOsmLanes(map);
   const light = attachSurfaceLight(map, {onAvailability: onLight,sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
   function renderTimeOfDay() {
@@ -79,6 +81,8 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
       console.warn('Field view atmosphere unavailable:', error);
     }
     light.setNeon(neon); facades.setNeon(neon);
+    city.lighting(neon,reflections);
+    facades.setActive(neon);
     curb.setEnabled(neon && reflections);
   }
   function applyStyle() {
@@ -102,10 +106,11 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     light.setActive(reflections);
     laneIndex.setActive(streets);
     streetscape.setActive(streets);
-    facades.setActive(true);
+    city.setActive(streets);
     facades.setReflections(reflections);
   }
   function restoreStyle() {
+    city.setActive(false);
     light.setActive(false);
     curb.setEnabled(false);
     showFieldRoads(map,false);
@@ -130,11 +135,12 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   function enter({align=true}={}) {
     if (!ready || active) return false;
     const zoom = map.getZoom();
-    view = {bearing: map.getBearing(), zoom, align, approaching: align && zoom < FIELD.enterZoom};
+    view = {bearing: map.getBearing(), zoom, align, aligned: false, approaching: align && zoom < FIELD.enterZoom};
     // Find the road before changing the pitch (the flat view has more nearby tiles).
     // A zoom-triggered entry never moves away from the spot the user selected.
     const street=align && map.querySourceFeatures && map.getSource('openmaptiles')
-      ? streetCamera(enrichedRoads(map),map.getCenter(), view.bearing, 85, drive.lookAhead(map.getCenter().lat)) : undefined;
+      ? streetCamera(enrichedRoads(map),map.getCenter(), view.bearing, 145, drive.lookAhead(map.getCenter().lat)) : undefined;
+    view.aligned=!!street;
     const touch=map.touchZoomRotate;
     view.dragRotate=map.dragRotate?.isEnabled?.();
     map.dragRotate?.enable();
@@ -186,19 +192,30 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     }
     syncDetail();
   }
+  function finishZoom() {
+    syncDetail();
+    // Align once at the end of the approach, never fight a pan or a turn.
+    if (active && !view.aligned && map.getZoom() >= FIELD.streetZoom-.01) {
+      view.aligned = true;
+      streetscape.lookDownRoad({}, drive.lookAhead(map.getCenter().lat));
+    }
+  }
   const onLoad = () => {ready = true;};
   map.on('load', onLoad);
   map.on('style.load', applyStyle);
   map.on('zoom', onZoom);
-  map.on('zoomend', syncDetail);
+  map.on('zoomend', finishZoom);
   return {
     enter, exit, isActive: () => active,
     isNight: () => neon,
     toggleNight() {neon=!neon;renderTimeOfDay();return neon;},
-    followRoad: () => streetscape.lookDownRoad({
-      pitch: drive.pitchAt(FIELD.streetZoom), zoom: FIELD.streetZoom,
-    }, drive.lookAhead(map.getCenter().lat)),
-    toggleLight() {reflections = !reflections; facades.setReflections(reflections); curb.setEnabled(active && neon && reflections); return light.setActive(active && reflections);},
+    followRoad() {
+      view.aligned = true;
+      return streetscape.lookDownRoad({
+        pitch: drive.pitchAt(FIELD.streetZoom), zoom: FIELD.streetZoom,
+      }, drive.lookAhead(map.getCenter().lat));
+    },
+    toggleLight() {reflections = !reflections; city.lighting(neon,reflections); facades.setReflections(reflections); curb.setEnabled(active && neon && reflections); return light.setActive(active && reflections);},
     isLightActive: light.isActive,
     turn(delta) {
       if (active) map.easeTo({bearing: map.getBearing() + delta, duration: reducedMotion() ? 0 : 220});
@@ -214,8 +231,8 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
       exit({camera:false});
       if (!overviewCamera) drive.exit();
       map.off('zoom', onZoom);
-      map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', syncDetail);
-      light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
+      map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', finishZoom);
+      city.destroy(); light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
     },
   };
 }
@@ -236,7 +253,7 @@ export function mountFieldControls(map, mount, onChange, overviewCamera) {
       <button class="field-night-toggle" type="button" aria-pressed="false">밤 보기</button>
       <button class="field-light-toggle" type="button" aria-pressed="false">반사 끄기</button>
     </div>
-    <small class="field-caption" aria-live="polite" hidden>확대하면 전방 보기 · 축소하면 45° 조감도</small>`;
+    <small class="field-caption" aria-live="polite" hidden>차량·신호·표지판은 가상 연출입니다</small>`;
   const toggle = mount.querySelector('.field-toggle');
   const panel = mount.querySelector('.field-tools');
   const caption = mount.querySelector('.field-caption');
