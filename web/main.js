@@ -1,6 +1,6 @@
 import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=map-0102';
 import {FIELD, attachFieldView} from './field-view.js?v=map-0102';
-import {mountUserLocation} from './user-location.js?v=20261217h';
+import {mountUserLocation, locationPolicyAllows, singleLocation} from './user-location.js?v=20261217h';
 import {roadProfile} from './field-roads.js?v=map-0102';
 import {labelOf, categoryOf, validPoint, parsePoint, nearby} from './places.js?v=map-0102';
 
@@ -31,9 +31,10 @@ const saved=load(savedKey);
 let bookmarks=Array.isArray(saved)?saved.filter(item=>validPoint(item?.center) && typeof item.title==='string'):[];
 const linked=parsePoint(new URLSearchParams(location.search).get('point') || '');
 
-function start(lib) {
+function start(lib,build=createMap) {
+  const canvas=build!==createMap;
   let ready=false, current, marker, category='', mode='', debounce;
-  const controller=createMap({
+  const controller=build({
     lib,container:'map',roadStyleWidths:load(widthsKey),
     onModeChange(is3D) {pressed($('tilt'),is3D);pressed($('flat'),!is3D);},
     onFeatureSelect: inspect,
@@ -45,13 +46,19 @@ function start(lib) {
       ready=true;
       for(const button of document.querySelectorAll('.dock button')) button.disabled=false;
       notify('');
+      if (canvas) {
+        $('tilt').title=$('street').title='3D는 WebGL 2를 지원하는 기기에서 사용할 수 있어요.';
+        $('night').closest('.row').hidden=true;
+        $('options').querySelector('p').textContent='이 브라우저에서는 2D 지도를 사용할 수 있어요.';
+        enableCanvasLocation(controller);
+      }
       if (linked) focusPlace({center:linked,title:'공유받은 위치',kind:'공유 장소'});
       if (!$('results').hidden) refresh();
     },
   });
   const {map}=controller;
-  const field=attachFieldView(map,{overviewCamera:controller.camera,onChange:controller.setFieldEnabled});
-  mountUserLocation(map,lib,$('user-location'),{isField:field.isActive,trigger:$('locate-me')});
+  const field=controller.field || attachFieldView(map,{overviewCamera:controller.camera,onChange:controller.setFieldEnabled});
+  if (!canvas) mountUserLocation(map,lib,$('user-location'),{isField:field.isActive,trigger:$('locate-me')});
   const query=$('query');
   function close() {
     clearTimeout(debounce);
@@ -90,6 +97,11 @@ function start(lib) {
     updateSave();
     $('detail').hidden=false;
     if (!selection || selection.kind==='place') {
+      if (canvas && !marker) {
+        const pin=document.createElement('span');
+        pin.className='canvas-pin';
+        marker=controller.marker(pin);
+      }
       marker ??= new lib.Marker({color:'#1262df',scale:.84});
       marker.setLngLat(item.center).addTo(map);
     }
@@ -199,8 +211,10 @@ function start(lib) {
   widths(controller.getRoadStyleWidths(),false);
   for (const id of ['road','center']) $(id).oninput=()=>widths(controller.setRoadStyleWidths({[id]:+$(id).value}));
   listen('reset',()=>widths(controller.setRoadStyleWidths(DEFAULT_ROAD_STYLE_WIDTHS)));
-  $('night').onchange=field.toggleNight;
-  $('light').onchange=field.toggleLight;
+  if (!canvas) {
+    $('night').onchange=field.toggleNight;
+    $('light').onchange=field.toggleLight;
+  }
   for (const b of document.querySelectorAll('[data-turn]')) b.onclick=()=>field.turn(+b.dataset.turn);
   for (const b of document.querySelectorAll('[data-walk]')) b.onclick=()=>field.walk(+b.dataset.walk);
   for (const b of document.querySelectorAll('[data-close]')) b.onclick=close;
@@ -217,6 +231,12 @@ function start(lib) {
   listen('locate-me',close);
   listen('home',()=>{close();query.value='';setFlat();controller.reset();});
   listen('flat',()=>{close();setFlat();});
+  if (canvas) {
+    const unavailable=()=>notify($('tilt').title);
+    listen('tilt',unavailable);
+    listen('street',unavailable);
+    return;
+  }
   listen('tilt',()=>{
     close();
     if (controller.is3DEnabled()) return;
@@ -230,9 +250,42 @@ function start(lib) {
   });
 }
 
+function enableCanvasLocation(controller) {
+  const button=$('locate-me'),dot=document.createElement('span');
+  dot.className='bw-user-dot';
+  const marker=controller.marker(dot);
+  const fix=singleLocation(navigator.geolocation,{
+    allows:()=>locationPolicyAllows(document),
+    start(){button.disabled=true;notify('위치를 확인하는 중이에요.',0);},
+    found({center,accuracy}){
+      button.disabled=false;
+      controller.map.easeTo({center,zoom:16.5});
+      marker.setLngLat(center).addTo();
+      const hide=document.createElement('button');
+      hide.textContent='숨기기';
+      hide.onclick=()=>{marker.remove();$('user-location').replaceChildren();};
+      $('user-location').replaceChildren(hide,'오차 약 '+distance(accuracy));
+      notify('');
+    },
+    failed(code){
+      button.disabled=false;
+      notify(code==='policy'?'사이트 설정으로 위치 사용이 제한돼요. 검색창에 위도와 경도를 입력할 수 있어요.':'위치를 확인할 수 없어요. 위치 권한을 확인해 주세요.');
+    },
+  });
+  button.disabled=false;
+  button.addEventListener('click',fix.request);
+  window.addEventListener('pagehide',()=>{fix.clear();marker.remove();$('user-location').replaceChildren();});
+}
+
 try {
-  start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
+  try {
+    start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
+  } catch (error) {
+    console.info('Using 2D canvas',error.message);
+    const fallback=await import('./canvas-map.js?v=canvas-1');
+    start(await fallback.loadCanvas(),fallback.createCanvasMap);
+  }
 } catch (error) {
   console.error('Map initialization failed',error);
-  notify('지도를 열지 못했어요. 네트워크와 WebGL 지원을 확인해 주세요.',0);
+  notify('지도 연결이 끊겼어요. 잠시 후 새로고침해 주세요.',0);
 }

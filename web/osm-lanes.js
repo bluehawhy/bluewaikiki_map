@@ -46,7 +46,7 @@ export function enrichedRoads(map) {
     return state?.bwLanes?{geometry:f.geometry,id:f.id,properties:{...f.properties,lanes:state.bwLanes}}:f;
   });
 }
-async function loadIndex() {
+export async function loadIndex() {
   if(!loading) loading=(async()=>{
     const meta=await fetch(INDEX,{credentials:'same-origin'});
     if(!meta.ok)throw Error('Lane index unavailable');
