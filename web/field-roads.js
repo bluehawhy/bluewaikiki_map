@@ -36,28 +36,46 @@ const divisions=Array.from({length:15},(_,k)=>k+1);
 const dashId=n=>'bw-street-divider-'+n;
 const ids=[...Object.values(STREET),...divisions.map(dashId)];
 
-export function streetDesign() {
+export const PLAN_ZOOM = 16;
+export const PLAN_IDS = ids.map(id=>id.replace('bw-street-', 'bw-plan-'));
+
+export function streetDesign({plan=false, roadScale=1, centerScale=1}={}) {
+  // Both renderers share the same lane positions. In plan view keep
+  // paint legible on small screens even when 15 cm is under one pixel.
+  const span = metres => metricStroke(roadScale === 1 ? metres : ['*', roadScale, metres]);
+  const stroke = (metres, min, scale=1) => {
+    const stops = metricStroke(metres);
+    if (!plan) return stops;
+    return ['interpolate',['linear'],['zoom'],16, min*scale,17,1.25*min*scale,
+      18,1.5*min*scale,19,2*min*scale,20,3*min*scale];
+  };
   const line=(id,paint,condition,round=false)=>({
-    id,type:'line',source:'openmaptiles','source-layer':'transportation',
-    filter:condition?['all',roadFilter,condition]:roadFilter,minzoom:16.5,
-    layout:{visibility:'none','line-cap':round?'round':'butt','line-join':'round'},paint,
+    id:plan?id.replace('bw-street-', 'bw-plan-'):id,
+    type:'line',source:'openmaptiles','source-layer':'transportation',
+    filter:condition?['all',roadFilter,condition]:roadFilter,minzoom:plan?PLAN_ZOOM:16.5,
+    layout:{visibility:plan?'visible':'none','line-cap':round?'round':'butt','line-join':'round'},paint,
   });
-  const width=(amt,col)=>({'line-width':metricStroke(amt),'line-color':col});
+  const width=(amt,col)=>({'line-width':span(amt),'line-color':col});
   const centerIndex=['case',['all',['>',recordedForward,0],['<',recordedForward,lanes]],['-',lanes,recordedForward],['ceil',['/',lanes,2]]];
   const centerWidth=['match',cls,'motorway',.22,'trunk',.20,.18];
+  const painted = plan ? ['any',major,['>=',reported,2]] : major;
+  const markings = ['all',['!',ramp],['!',oneway]];
   return [
-    line(STREET.sidewalk,width(['+',roadWidth,['*',2,sidewalkExtra]],'#acada5'),null,true),
-    line(STREET.curb,width(['+',roadWidth,.48],'#d0d0c4'),null,true),
-    line(STREET.asphalt,width(roadWidth,['match',cls,'service','#585e61','minor','#4a5055',
-      'residential','#4c5359','#343b43']),null,true),
-    line(STREET.edge,{...width(.16,'#f6f3e8'),'line-gap-width':metricStroke(['-',roadWidth,.76]),'line-opacity':.90},
-      ['all',major,['!',ramp]]),
-    line(STREET.center,{...width(centerWidth,'#f4bf44'),'line-offset':metricStroke(['*',['-',centerIndex,['/',lanes,2]],laneWidth]),'line-opacity':['case',['>=',lanes,2],1,0]},['all',major,['!',oneway]]),
+    line(STREET.sidewalk,width(['+',roadWidth,['*',2,sidewalkExtra]],plan?'#c8d1d6':'#acada5'),null,true),
+    line(STREET.curb,width(['+',roadWidth,.48],plan?'#fafbf9':'#d0d0c4'),null,true),
+    line(STREET.asphalt,width(roadWidth,plan?['case',major,'#596878','#82909d']:
+      ['match',cls,'service','#585e61','minor','#4a5055','residential','#4c5359','#343b43']),null,true),
+    line(STREET.edge,{'line-width':stroke(.16,.55),'line-color':'#f6f7f4',
+      'line-gap-width':span(['-',roadWidth,.76]),'line-opacity':.90},['all',major,['!',ramp]]),
+    line(STREET.center,{'line-width':stroke(centerWidth,1.2,centerScale),'line-color':'#ffcb48',
+      'line-offset':span(['*',['-',centerIndex,['/',lanes,2]],laneWidth]),
+      'line-opacity':['case',['all',painted,['>=',lanes,2]],1,0]},plan?markings:['all',major,['!',oneway]]),
     ...divisions.map(i=>line(dashId(i),{
-      ...width(.15,'#fcfcf8'),
-      'line-offset':metricStroke(['*',['-',i,['/',lanes,2]],laneWidth]),
-      'line-dasharray':[24,37], 'line-opacity':['case',['all',['>',lanes,i],['any',oneway,['!=',i,centerIndex]]],.94,0],
-    },major)),
+      'line-width':stroke(.15,.78),'line-color':'#fcfcf8',
+      'line-offset':span(['*',['-',i,['/',lanes,2]],laneWidth]),
+      'line-dasharray':plan?[6,5]:[24,37],
+      'line-opacity':['case',['all',painted,['>',lanes,i],['any',oneway,['!=',i,centerIndex]]],.94,0],
+    },plan?null:major)),
   ];
 }
 

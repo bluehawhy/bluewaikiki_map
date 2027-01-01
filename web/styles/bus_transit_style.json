@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "name": "BlueWaikiki Jeju Warm Terrain Palette",
+  "name": "BlueWaikiki City",
   "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
   "sources": {
     "openmaptiles": {
@@ -14,7 +14,7 @@
       "id": "paper",
       "type": "background",
       "paint": {
-        "background-color": "#f7f2d9"
+        "background-color": "#f4f4ee"
       }
     },
     {
@@ -29,7 +29,7 @@
         "grass"
       ],
       "paint": {
-        "fill-color": "#b8df91",
+        "fill-color": "#b5dcbc",
         "fill-opacity": 0.85
       }
     },
@@ -48,7 +48,7 @@
         "forest"
       ],
       "paint": {
-        "fill-color": "#c9e8a7",
+        "fill-color": "#c2e5c7",
         "fill-opacity": 0.95
       }
     },
@@ -58,7 +58,51 @@
       "source": "openmaptiles",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#79c9ec"
+        "fill-color": "#89cbea"
+      }
+    },
+    {
+      "id": "building-shade",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "minzoom": 15,
+      "paint": {
+        "fill-color": "#607488",
+        "fill-translate": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          15,
+          [
+            "literal",
+            [
+              0.5,
+              1
+            ]
+          ],
+          18,
+          [
+            "literal",
+            [
+              2,
+              3
+            ]
+          ],
+          20,
+          [
+            "literal",
+            [
+              5,
+              7
+            ]
+          ]
+        ],
+        "fill-opacity": 0.32
       }
     },
     {
@@ -68,7 +112,31 @@
       "source-layer": "building",
       "minzoom": 13,
       "paint": {
-        "fill-color": "#ead8b6",
+        "fill-color": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "to-number",
+            [
+              "get",
+              "render_height"
+            ],
+            6
+          ],
+          0,
+          "#ebe7de",
+          9,
+          "#e2e3e2",
+          22,
+          "#d1dce3",
+          50,
+          "#b6cbda",
+          100,
+          "#96b1c7"
+        ],
+        "fill-outline-color": "#94a6ae",
         "fill-opacity": [
           "interpolate",
           [
@@ -78,11 +146,11 @@
             "zoom"
           ],
           13,
-          0.4,
+          0.32,
           15,
-          0.72,
-          17,
-          0.88
+          0.88,
+          16,
+          1
         ]
       }
     },
@@ -104,7 +172,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#cabc99",
+        "line-color": "#c9d1d4",
         "line-width": [
           "interpolate",
           [
@@ -282,7 +350,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#fffdf5",
+        "line-color": "#ffffff",
         "line-width": [
           "interpolate",
           [
@@ -461,7 +529,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#d89b13",
+        "line-color": "#deae64",
         "line-width": [
           "interpolate",
           [
@@ -701,7 +769,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffdc5e",
+        "line-color": "#ffe098",
         "line-width": [
           "interpolate",
           [
@@ -1528,7 +1596,7 @@
         "pedestrian"
       ],
       "paint": {
-        "line-color": "#d9cfaa",
+        "line-color": "#c2b7a2",
         "line-width": [
           "interpolate",
           [
@@ -1542,6 +1610,157 @@
           17,
           1.8
         ]
+      }
+    },
+    {
+      "id": "building-labels",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "building",
+      "minzoom": 17,
+      "filter": [
+        "any",
+        [
+          "has",
+          "name:ko"
+        ],
+        [
+          "has",
+          "name"
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "coalesce",
+          [
+            "get",
+            "name:ko"
+          ],
+          [
+            "get",
+            "name"
+          ]
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          11,
+          17,
+          13,
+          20,
+          15
+        ],
+        "text-max-width": 7,
+        "text-padding": 6,
+        "text-letter-spacing": 0.01
+      },
+      "paint": {
+        "text-color": "#374b61",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.65
+      }
+    },
+    {
+      "id": "poi-labels",
+      "type": "symbol",
+      "source": "openmaptiles",
+      "source-layer": "poi",
+      "minzoom": 14,
+      "filter": [
+        "any",
+        [
+          "has",
+          "name:ko"
+        ],
+        [
+          "has",
+          "name"
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "coalesce",
+          [
+            "get",
+            "name:ko"
+          ],
+          [
+            "get",
+            "name"
+          ]
+        ],
+        "text-font": [
+          "Noto Sans Regular"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          11,
+          17,
+          13,
+          20,
+          15
+        ],
+        "text-max-width": 7,
+        "text-padding": 6,
+        "text-letter-spacing": 0.01,
+        "symbol-sort-key": [
+          "to-number",
+          [
+            "get",
+            "rank"
+          ],
+          100
+        ]
+      },
+      "paint": {
+        "text-color": [
+          "match",
+          [
+            "get",
+            "class"
+          ],
+          [
+            "hospital",
+            "pharmacy"
+          ],
+          "#b73455",
+          [
+            "railway",
+            "bus",
+            "station"
+          ],
+          "#1553ac",
+          [
+            "cafe",
+            "restaurant",
+            "fast_food"
+          ],
+          "#a94c1d",
+          [
+            "park",
+            "pitch"
+          ],
+          "#13745c",
+          "#364c64"
+        ],
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.65
       }
     },
     {
@@ -1574,16 +1793,18 @@
             "zoom"
           ],
           8,
-          10,
+          11,
           14,
-          12
+          15,
+          17,
+          17
         ],
         "text-max-width": 8
       },
       "paint": {
-        "text-color": "#665a37",
-        "text-halo-color": "#fffdf0",
-        "text-halo-width": 1.3,
+        "text-color": "#344961",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.6,
         "text-opacity": 0.86
       }
     },
@@ -1592,7 +1813,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 16,
+      "minzoom": 14,
       "layout": {
         "symbol-placement": "line",
         "text-field": [
@@ -1609,12 +1830,42 @@
         "text-font": [
           "Noto Sans Regular"
         ],
-        "text-size": 10
+        "text-size": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          11,
+          17,
+          13,
+          20,
+          16
+        ]
       },
       "paint": {
-        "text-color": "#735c2f",
-        "text-halo-color": "#fffdf0",
-        "text-halo-width": 1.1
+        "text-color": [
+          "step",
+          [
+            "zoom"
+          ],
+          "#384656",
+          16,
+          "#ffffff"
+        ],
+        "text-halo-color": [
+          "step",
+          [
+            "zoom"
+          ],
+          "#ffffff",
+          16,
+          "#485663"
+        ],
+        "text-halo-width": 1.6
       }
     },
     {
@@ -1667,11 +1918,12 @@
         "text-keep-upright": true
       },
       "paint": {
-        "text-color": "#72551a",
-        "text-halo-color": "#fffdf0",
-        "text-halo-width": 2,
+        "text-color": "#344961",
+        "text-halo-color": "#ffffff",
+        "text-halo-width": 1.6,
         "text-halo-blur": 0.4
-      }
+      },
+      "maxzoom": 16
     }
   ]
 }

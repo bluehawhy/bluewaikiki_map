@@ -1,18 +1,19 @@
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
-import {attachFeatureInspector} from './feature-inspector.js?v=20261217';
+import {attachFeatureInspector} from './feature-inspector.js?v=map-0102';
+import {streetDesign, FLAT_STREET_LAYERS, PLAN_ZOOM} from './field-roads.js?v=map-0102';
 import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=20261230';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
-  zoom: 14,
+  zoom: 16.2,
 });
 
-// Warm neutral building shade shared by 2D footprints and 3D extrusions.
-const BUILDING_COLOR = '#DDCEB5';
-const BUILDING_OPACITY = 0.5;
-// A feature with any actual tile attribute uses a lighter orange.
+// Overview extrusions use the same height palette as street mode.
+const BUILDING_COLOR = '#c8d4df';
+const BUILDING_OPACITY = .96;
+
 // OpenMapTiles may add render_height/min_height automatically at zoom >= 14.
-const BUILDING_DATA_COLOR = '#F5C79F';
-const BUILDING_DATA_OPACITY = 0.7; // 30% transparency
+const BUILDING_DATA_COLOR = ['interpolate',['linear'],['to-number',['get','render_height'],6],0,'#e0dad0',12,'#d3dbe0',40,'#a4bdcb',90,'#8baabd'];
+const BUILDING_DATA_OPACITY = .98;
 const HAS_BUILDING_DATA = [
   'any',
   ['has', 'render_height'],
@@ -22,9 +23,6 @@ const HAS_BUILDING_DATA = [
   ['has', 'name'],
   ['has', 'name:ko'],
 ];
-const BUILDING_COLOR_EXPRESSION = ['case', HAS_BUILDING_DATA, BUILDING_DATA_COLOR, BUILDING_COLOR];
-const BUILDING_OPACITY_EXPRESSION = ['case', HAS_BUILDING_DATA,
-  BUILDING_DATA_OPACITY, BUILDING_OPACITY];
 const BUILDING_LAYER = 'bluewaikiki-3d-buildings';
 const BUILDING_DATA_LAYER = 'bluewaikiki-3d-buildings-with-data';
 const THREE_D_VIEW = Object.freeze({bearing: -16, minZoom: 15.5});
@@ -111,7 +109,7 @@ export function createMap({
   let originalRoadPaint = new Map();
   const map = new lib.Map({
     container,
-    style: styleUrl || new URL('./styles/bus_transit_style.json?v=jeju-palette-20261207', import.meta.url).href,
+    style: styleUrl || new URL('./styles/bus_transit_style.json?v=map-0102', import.meta.url).href,
     center: [...INITIAL_VIEW.center],
     zoom: INITIAL_VIEW.zoom,
     minZoom: 3,
@@ -124,6 +122,7 @@ export function createMap({
     renderWorldCopies: false,
   });
   map.addControl(new lib.AttributionControl({compact: true}), 'bottom-right');
+  map.addControl(new lib.ScaleControl({maxWidth:80,unit:'metric'}), 'bottom-left');
   map.touchZoomRotate.disableRotation();
   const camera = createDriveCamera(map);
   const inspector = attachFeatureInspector(map, {
@@ -139,16 +138,8 @@ export function createMap({
         map.setLayoutProperty(id, 'visibility', threeDEnabled ? 'visible' : 'none');
       }
     }
-    // Keep both flat footprints and 3D volumes a soft translucent beige.
-    if (map.getLayer('buildings')) {
-      map.setPaintProperty('buildings', 'fill-color', BUILDING_COLOR_EXPRESSION);
-      map.setPaintProperty('buildings', 'fill-opacity', BUILDING_OPACITY_EXPRESSION);
-      map.setLayoutProperty('buildings', 'visibility', threeDEnabled ? 'none' : 'visible');
-    }
-    // Road-name symbols can render through/over extruded buildings.
-    // Hide road names in 3D; retain the familiar labels on the 2D map.
-    if (map.getLayer('road-labels')) {
-      map.setLayoutProperty('road-labels', 'visibility', threeDEnabled ? 'none' : 'visible');
+    for (const id of ['building-shade','buildings','road-labels','poi-labels','building-labels']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', threeDEnabled ? 'none' : 'visible');
     }
   }
 
@@ -183,6 +174,14 @@ export function createMap({
   }
 
   function setRoadPaintOnMap() {
+    const plan = streetDesign({plan:true, roadScale:roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road,
+      centerScale:roadStyleWidths.center / DEFAULT_ROAD_STYLE_WIDTHS.center});
+    for (const layer of plan) {
+      if (!map.getLayer(layer.id)) map.addLayer(layer, 'pedestrian-paths');
+      else for (const property of ['line-width','line-offset','line-gap-width']) {
+        if (layer.paint[property] !== undefined) map.setPaintProperty(layer.id, property, layer.paint[property]);
+      }
+    }
     function apply(id, property, factor) {
       // Restore the original style on a reset as well as updating custom widths.
       if (!map.getLayer(id)) return;
@@ -206,6 +205,9 @@ export function createMap({
 
   function initializeRoadPaint() {
     originalRoadPaint = new Map();
+    for (const layer of map.getStyle().layers) {
+      if (FLAT_STREET_LAYERS.includes(layer.id)) map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, PLAN_ZOOM);
+    }
     for (const [id, property] of [
       ...ROAD_SURFACE_IDS.map(id => [id, 'line-width']),
       ...ROAD_SEPARATOR_IDS.map(id => [id, 'line-offset']),

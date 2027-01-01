@@ -1,5 +1,5 @@
 // Inspect actual, currently-rendered OpenMapTiles features without modifying OSM.
-const ROAD_LAYERS = ['major-roads', 'local-roads', 'pedestrian-paths'];
+const ROAD_LAYERS = ['bw-plan-asphalt', 'bw-street-asphalt', 'major-roads', 'local-roads', 'pedestrian-paths'];
 const ROAD_SOURCE = 'bw-road-selection';
 const BUILDING_SOURCE = 'bw-building-selection';
 const ROAD_OUTLINE = 'bw-selected-road-outline';
@@ -35,6 +35,11 @@ function distanceToLine(point, geometry, map) {
 }
 
 function clickedFeature(map, point, threeDEnabled) {
+  const symbols = readyLayers(map, ['poi-labels', 'major-place-labels']);
+  if (symbols.length) {
+    const hit = map.queryRenderedFeatures(point, {layers:symbols})[0];
+    if (hit) return {kind:'place', hit};
+  }
   // Building takes priority over roads if its footprint/wall occupies the pixel.
   const buildingLayers = readyLayers(map,
     threeDEnabled
@@ -49,7 +54,9 @@ function clickedFeature(map, point, threeDEnabled) {
   // Roads are lines and can be thinner than a mouse/touch target.
   const roadLayers = readyLayers(map, ROAD_LAYERS);
   if (!roadLayers.length) return null;
-  const tolerance = 12;
+  const direct = map.queryRenderedFeatures(point, {layers:roadLayers})[0];
+  if (direct) return {kind:'road', hit:direct};
+  const tolerance = 10;
   const nearby = map.queryRenderedFeatures([
     [point.x - tolerance, point.y - tolerance],
     [point.x + tolerance, point.y + tolerance],
@@ -165,6 +172,8 @@ export function attachFeatureInspector(map, {onSelect, onClear} = {}) {
     const {kind, hit} = match;
     selected = {
       kind,
+      center: hit.geometry.type === 'Point' ? hit.geometry.coordinates : event.lngLat.toArray(),
+      lanes: kind==='road' && hit.id != null ? map.getFeatureState({source:hit.source,sourceLayer:hit.sourceLayer,id:hit.id})?.bwLanes : undefined,
       source: hit.source,
       sourceLayer: hit.sourceLayer,
       styleLayer: hit.layer.id,

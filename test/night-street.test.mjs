@@ -32,7 +32,8 @@ test('camera finds a near ground-level road and never snaps to bridges or tunnel
   const from={lng:center.lng,lat:pt(0,45)[1]};
   const cam=streetCamera([road()],from,87,85);
   assert.ok(cam&&Math.abs(cam.bearing-90)<.1);
-  assert.ok(Math.abs(cam.center[1]-center.lat)<1e-8);
+  // Eastbound eye sits half a lane to the right of the centreline.
+  assert.ok(Math.abs((cam.center[1]-center.lat)*m+1.8)<.01);
   assert.equal(streetCamera([road()],from,87,20),undefined);
   assert.equal(streetCamera([road('bridge'),road('tunnel')],from,87,85),undefined);
 });

@@ -1,248 +1,238 @@
-import * as maplibregl from 'https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS, normalizeRoadStyleWidths} from './map.js?v=20261230';
-import {FIELD, mountFieldControls} from './field-view.js?v=controls-1231';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=map-0102';
+import {FIELD, attachFieldView} from './field-view.js?v=map-0102';
 import {mountUserLocation} from './user-location.js?v=20261217h';
+import {roadProfile} from './field-roads.js?v=map-0102';
+import {labelOf, categoryOf, validPoint, parsePoint, nearby} from './places.js?v=map-0102';
 
-const status = document.getElementById('map-status');
-const dot = document.getElementById('map-dot');
-const modeButton = document.getElementById('toggle-3d');
-const zoomLevelValue = document.getElementById('zoom-level-value');
-const dialog = document.getElementById('feature-modal');
-const copyStatus = document.getElementById('feature-modal-copy-status');
-const roadStyleButton = document.getElementById('road-style-toggle');
-const roadStylePanel = document.getElementById('road-style-panel');
-const centerWidthInput = document.getElementById('center-line-width');
-const roadWidthInput = document.getElementById('road-width');
-const centerWidthValue = document.getElementById('center-line-width-value');
-const roadWidthValue = document.getElementById('road-width-value');
-const ROAD_STYLE_STORAGE_KEY = 'bluewaikiki-map-road-widths-v3';
-// The v3 key deliberately does not migrate old overrides: all browsers
-// should start from the newly approved project-wide 2x / 1.5px defaults.
-function readRoadStyleWidths() {
-  try {
-    const value = window.localStorage.getItem(ROAD_STYLE_STORAGE_KEY);
-    if (value) return normalizeRoadStyleWidths(JSON.parse(value));
-  } catch (error) {
-    console.warn('Could not read saved road styling:', error);
-  }
-  return {...DEFAULT_ROAD_STYLE_WIDTHS};
+const $ = id => document.getElementById(id);
+const widthsKey='bluewaikiki-map-road-widths-v3', savedKey='bluewaikiki-map-places-v1';
+const chips = document.querySelectorAll('[data-category]');
+const pressed = (button,value) => button.setAttribute('aria-pressed',String(value));
+const listen = (id,fn) => $(id).addEventListener('click',fn);
+let timer;
+function notify(message, ms=3000) {
+  clearTimeout(timer);
+  $('status').textContent=message;
+  if (ms) timer=setTimeout(()=> $('status').textContent='',ms);
 }
-
-function storeRoadStyleWidths(values) {
-  try {
-    window.localStorage.setItem(ROAD_STYLE_STORAGE_KEY, JSON.stringify(values));
-  } catch (error) {
-    console.warn('Road style settings could not be saved:', error);
-  }
+function load(key) {
+  try {return JSON.parse(localStorage.getItem(key)) ?? undefined;} catch {return undefined;}
 }
-
-const savedRoadStyleWidths = readRoadStyleWidths();
-
-function reflectRoadStyleWidths(values) {
-  // Cached HTML can temporarily be older than main.js after a deployment.
-  // Never prevent the map from starting when a settings widget is missing.
-  if (roadWidthInput) roadWidthInput.value = String(values.road);
-  if (centerWidthInput) centerWidthInput.value = String(values.center);
-  if (roadWidthValue) roadWidthValue.textContent = values.road.toFixed(2) + '배';
-  if (centerWidthValue) centerWidthValue.textContent = values.center.toFixed(2) + 'px';
+function store(key,value) {
+  try {localStorage.setItem(key,JSON.stringify(value));return true;}
+  catch {notify('이 브라우저에서는 저장할 수 없어요.');return false;}
 }
-
-function setRoadStylePanelOpen(open) {
-  if (!roadStylePanel || !roadStyleButton) return;
-  roadStylePanel.hidden = !open;
-  roadStyleButton.setAttribute('aria-expanded', String(open));
-  roadStyleButton.setAttribute('aria-label', open ? '도로 폭 설정 닫기' : '도로 폭 설정 열기');
+function distance(m) {
+  return m>=1000 ? (m/1000).toFixed(1)+'km' : Math.round(m)+'m';
 }
+const coords = ([lng,lat]) => lat.toFixed(6)+', '+lng.toFixed(6);
+const keyOf = item => coords(item.center);
+const saved=load(savedKey);
+let bookmarks=Array.isArray(saved)?saved.filter(item=>validPoint(item?.center) && typeof item.title==='string'):[];
+const linked=parsePoint(new URLSearchParams(location.search).get('point') || '');
 
-function applyRoadStyleWidths(values) {
-  const next = (controller && typeof controller.setRoadStyleWidths === 'function')
-    ? controller.setRoadStyleWidths(values) : normalizeRoadStyleWidths(values);
-  reflectRoadStyleWidths(next);
-  storeRoadStyleWidths(next);
-}
-
-// The road controls are optional: a stale/cached layout must not leave
-// the entire map blank. The map is initialized independently below.
-if (roadStyleButton && roadStylePanel && centerWidthInput && roadWidthInput &&
-    centerWidthValue && roadWidthValue &&
-    document.getElementById('road-style-close') &&
-    document.getElementById('road-style-reset')) {
-  reflectRoadStyleWidths(savedRoadStyleWidths);
-  roadStyleButton.addEventListener('click', () => {
-    setRoadStylePanelOpen(roadStylePanel.hidden);
+function start(lib) {
+  let ready=false, current, marker, category='', mode='', debounce;
+  const controller=createMap({
+    lib,container:'map',roadStyleWidths:load(widthsKey),
+    onModeChange(is3D) {pressed($('tilt'),is3D);pressed($('flat'),!is3D);},
+    onFeatureSelect: inspect,
+    onError(error) {
+      console.warn('지도 로딩 오류',error);
+      if (!ready) notify('지도를 불러오지 못했어요. 연결을 확인한 뒤 새로고침해 주세요.',0);
+    },
+    onReady() {
+      ready=true;
+      for(const button of document.querySelectorAll('.dock button')) button.disabled=false;
+      notify('');
+      if (linked) focusPlace({center:linked,title:'공유받은 위치',kind:'공유 장소'});
+      if (!$('results').hidden) refresh();
+    },
   });
-  document.getElementById('road-style-close').addEventListener('click', () => {
-    setRoadStylePanelOpen(false);
-    roadStyleButton.focus();
+  const {map}=controller;
+  const field=attachFieldView(map,{overviewCamera:controller.camera,onChange:controller.setFieldEnabled});
+  mountUserLocation(map,lib,$('user-location'),{isField:field.isActive,trigger:$('locate-me')});
+  const query=$('query');
+  function close() {
+    clearTimeout(debounce);
+    mode=category='';
+    for (const id of ['results','options','detail']) $(id).hidden=true;
+    for (const id of ['saved','settings']) $(id).setAttribute('aria-expanded','false');
+    for (const chip of chips) pressed(chip,false);
+    marker?.remove();
+    current=undefined;
+    controller.clearFeatureSelection();
+  }
+  function setFlat() {
+    if (!controller.is3DEnabled()) return;
+    field.exit({camera:false});
+    controller.set3DEnabled(false);
+  }
+  function focusPlace(item,zoom=17.6) {
+    close();
+    setFlat();
+    map.easeTo({center:item.center, zoom, pitch:0,bearing:0, duration:450});
+    show(item);
+  }
+  function updateSave() {
+    const active=bookmarks.some(item=>keyOf(item)===keyOf(current));
+    pressed($('save'),active);
+    $('save').querySelector('span').textContent=active?'저장됨':'저장';
+  }
+  function show(item,selection,extra='') {
+    current=item;
+    $('kind').textContent=item.kind;
+    $('title').textContent=item.title;
+    $('info').textContent=[extra,coords(item.center)].filter(Boolean).join('  ·  ');
+    $('source').hidden=!selection;
+    $('source').open=false;
+    $('raw').textContent=selection ? JSON.stringify(selection.feature,null,2) : '';
+    updateSave();
+    $('detail').hidden=false;
+    if (!selection || selection.kind==='place') {
+      marker ??= new lib.Marker({color:'#1262df',scale:.84});
+      marker.setLngLat(item.center).addTo(map);
+    }
+  }
+  function inspect(selection) {
+    if (!ready) return;
+    // The inspector has already replaced the highlight on the map.
+    marker?.remove();
+    const {kind,feature,center,lanes}=selection,p=feature.properties;
+    const type=kind==='place'?categoryOf(p):kind==='building'?'건물':'도로';
+    let extra='';
+    if (kind==='building' && +p.render_height>0) extra='추정 높이 '+Math.round(+p.render_height)+'m';
+    if (kind==='road') {
+      const profile=roadProfile(p);
+      const count=lanes || +p.lanes;
+      extra=count ? count+'차로' : profile ? '약 '+profile.lanes+'차로 추정' : '보행로';
+      if (['1','-1','yes','true'].includes(String(p.oneway))) extra+=' · 일방통행';
+    }
+    const title=labelOf(p) || (kind==='building'?'선택한 건물':kind==='road'?'선택한 도로':type);
+    show({kind:type,title,center},selection,extra);
+  }
+  function refresh() {
+    const savedOnly=mode==='saved';
+    const term=query.value.trim();
+    const items=savedOnly?bookmarks:ready?nearby(map,term,category):[];
+    $('results-title').textContent=savedOnly?'저장한 장소':(category?'주변 '+category:term?'검색 결과':'지도 중심에서 가까운 곳');
+    const list=$('items');
+    list.replaceChildren();
+    if (!items.length) {
+      const note=document.createElement('p');
+      note.textContent=savedOnly?'지도에서 장소를 누른 뒤 저장해 보세요.':
+        !ready?'지도를 불러오는 중이에요.':'주변에 결과가 없어요. 지도를 이동하거나 확대해 보세요.';
+      list.append(note);
+    }
+    for (const item of items) {
+      const row=document.createElement('button');
+      row.innerHTML='<svg aria-hidden="true"><use href="#pin"/></svg><span></span><small></small>';
+      row.querySelector('span').textContent=item.title;
+      row.querySelector('small').textContent=item.kind+(item.metres!=null?' · '+distance(item.metres):'');
+      row.onclick=()=>{query.value=''; focusPlace(item);};
+      list.append(row);
+    }
+  }
+  function search(next='nearby',filter='') {
+    close();
+    mode=next;
+    category=filter;
+    $('results').hidden=false;
+    $('saved').setAttribute('aria-expanded',String(next==='saved'));
+    for (const chip of chips) pressed(chip,chip.dataset.category===filter);
+    refresh();
+  }
+  query.onfocus=()=>search();
+  query.oninput=()=>{
+    clearTimeout(debounce);
+    debounce=setTimeout(()=>search(),180);
+  };
+  $('search-form').onsubmit=event=>{event.preventDefault();query.blur();search();};
+  for (const chip of chips) chip.onclick=()=>{
+    query.value='';
+    if (category===chip.dataset.category) close();
+    else search('nearby',chip.dataset.category);
+  };
+  listen('saved',()=>mode==='saved'?close():search('saved'));
+  listen('save',()=>{
+    if (!current) return;
+    const rest=bookmarks.filter(item=>keyOf(item)!==keyOf(current));
+    const adding=rest.length===bookmarks.length;
+    if (adding) rest.unshift(current);
+    if (!store(savedKey,rest)) return;
+    bookmarks=rest;
+    updateSave();
+    notify(adding?'이 기기에 저장했어요.':'저장 목록에서 뺐어요.',1400);
   });
-  roadWidthInput.addEventListener('input', () =>
-    applyRoadStyleWidths({road: Number(roadWidthInput.value)}));
-  centerWidthInput.addEventListener('input', () =>
-    applyRoadStyleWidths({center: Number(centerWidthInput.value)}));
-  document.getElementById('road-style-reset').addEventListener('click', () =>
-    applyRoadStyleWidths({...DEFAULT_ROAD_STYLE_WIDTHS}));
-  document.addEventListener('pointerdown', event => {
-    if (!roadStylePanel.hidden &&
-        !roadStylePanel.contains(event.target) &&
-        !roadStyleButton.contains(event.target)) {
-      setRoadStylePanelOpen(false);
+  listen('share',async()=>{
+    const link=new URL(location.pathname,location.origin);
+    link.searchParams.set('point',coords(current.center));
+    try {
+      if (navigator.share) await navigator.share({url:link.href,title:current.title});
+      else {await navigator.clipboard.writeText(link.href);notify('위치 링크를 복사했어요.');}
+    } catch(error) {
+      if (error.name!=='AbortError') window.prompt('위치 링크',link.href);
     }
   });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !roadStylePanel.hidden) {
-      setRoadStylePanelOpen(false);
-      roadStyleButton.focus();
-    }
+  listen('copy',async()=>{
+    try {await navigator.clipboard.writeText($('raw').textContent);notify('지도 데이터를 복사했어요.');}
+    catch {notify('복사 권한을 확인해 주세요.');}
   });
-} else {
-  console.warn('Road-width controls are unavailable in this layout; continuing map startup.');
-}
-let selectedJSON = '';
-let controller;
-
-function updateStatus(message, kind = '') {
-  status.textContent = message;
-  status.parentElement.hidden = kind === 'ready';
-  dot.className = 'map-status-panel__dot' + (kind ? ' ' + kind : '');
-}
-
-function updateModeButton(is3D) {
-  modeButton.textContent = is3D ? '2D' : '3D';
-  modeButton.setAttribute('aria-pressed', String(is3D));
-  modeButton.setAttribute('aria-label', is3D ? '2D 평면 지도 보기' : '3D 지도 보기');
-  modeButton.title = is3D ? '2D 지도로 전환' : '3D 지도 보기';
-  updateStatus(is3D
-    ? '3D 지도 · 확대하면 도로 전방, 축소하면 45°로 보여요.'
-    : '2D 지도 모드 · 도로나 건물을 눌러 속성을 확인하세요.', 'ready');
-}
-
-function appendPairs(parent, entries) {
-  parent.replaceChildren();
-  if (entries.length === 0) {
-    const message = document.createElement('p');
-    message.className = 'feature-modal__empty';
-    message.textContent = '현재 확대 수준의 타일에는 별도 속성이 없습니다.';
-    parent.append(message);
-    return;
+  listen('go',()=>{
+    const center=current.center;
+    close();
+    map.easeTo({center,zoom:Math.min(20,Math.max(18,map.getZoom()+1))});
+  });
+  listen('settings',()=>{
+    const wasOpen=!$('options').hidden;
+    close();
+    $('options').hidden=wasOpen;
+    $('settings').setAttribute('aria-expanded',String(!wasOpen));
+  });
+  function widths(values,save=true) {
+    if (save) store(widthsKey,values);
+    for (const key of ['road','center']) {
+      $(key).value=values[key];
+      $(key+'-value').textContent=values[key].toFixed(2)+(key==='road'?'배':'px');
+    }
   }
-  for (const [key, value] of entries) {
-    const row = document.createElement('div');
-    const term = document.createElement('dt');
-    term.textContent = key;
-    const description = document.createElement('dd');
-    description.textContent = value === null ? 'null'
-      : typeof value === 'object' ? JSON.stringify(value) : String(value);
-    row.append(term, description);
-    parent.append(row);
-  }
+  widths(controller.getRoadStyleWidths(),false);
+  for (const id of ['road','center']) $(id).oninput=()=>widths(controller.setRoadStyleWidths({[id]:+$(id).value}));
+  listen('reset',()=>widths(controller.setRoadStyleWidths(DEFAULT_ROAD_STYLE_WIDTHS)));
+  $('night').onchange=field.toggleNight;
+  $('light').onchange=field.toggleLight;
+  for (const b of document.querySelectorAll('[data-turn]')) b.onclick=()=>field.turn(+b.dataset.turn);
+  for (const b of document.querySelectorAll('[data-walk]')) b.onclick=()=>field.walk(+b.dataset.walk);
+  for (const b of document.querySelectorAll('[data-close]')) b.onclick=close;
+  document.addEventListener('keydown',event=>{
+    if (event.key!=='Escape') return;
+    if (document.querySelector('#results:not([hidden]),.panel:not([hidden])')) {close();query.blur();}
+    else setFlat();
+  });
+  map.getContainer().addEventListener('pointerdown',()=>{query.blur();close();});
+  map.on('rotate',()=> $('needle').style.transform='rotate('+(-map.getBearing())+'deg)');
+  listen('zoom-in',controller.zoomIn);
+  listen('zoom-out',controller.zoomOut);
+  listen('north',field.resetBearing);
+  listen('locate-me',close);
+  listen('home',()=>{close();query.value='';setFlat();controller.reset();});
+  listen('flat',()=>{close();setFlat();});
+  listen('tilt',()=>{
+    close();
+    if (controller.is3DEnabled()) return;
+    if (map.getZoom()>=FIELD.enterZoom) field.enter({align:false});
+    else controller.set3DEnabled(true);
+  });
+  listen('street',()=>{
+    close();
+    if (!field.isActive()) field.enter();
+    else if (!field.followRoad()) notify('가까운 도로가 없어요. 도로 쪽으로 이동해 주세요.');
+  });
 }
-
-function inspectFeature(selection) {
-  const {kind, source, sourceLayer, styleLayer, feature} = selection;
-  const properties = feature.properties || {};
-  const title = kind === 'building'
-    ? '건물 속성 정보' : '도로 속성 정보';
-  const name = properties['name:ko'] || properties.name || properties.ref || '';
-  document.getElementById('feature-kind').textContent = kind === 'building'
-    ? '건물 · OpenMapTiles building' : '도로 · OpenMapTiles transportation';
-  document.getElementById('feature-modal-title').textContent = name
-    ? title + ' · ' + name : title;
-  document.getElementById('feature-modal-note').textContent = kind === 'building'
-    ? '실제 벡터 타일 건물 객체입니다. 높이는 추정값일 수 있고, 원본 OSM의 모든 속성이 포함되지는 않습니다.'
-    : '현재 화면의 도로 타일 구간입니다. 원본 OSM의 도로 전체가 아니라 타일 경계에서 나뉜 일부일 수 있습니다.';
-  appendPairs(document.getElementById('feature-modal-meta'), [
-    ['데이터 소스', source],
-    ['벡터 레이어', sourceLayer],
-    ['지도 스타일 레이어', styleLayer],
-    ['객체 ID', feature.id ?? '제공되지 않음'],
-    ['좌표 형식', feature.geometry?.type || '알 수 없음'],
-  ]);
-  appendPairs(document.getElementById('feature-modal-properties'),
-    Object.entries(properties).sort(([a],[b]) => a.localeCompare(b)));
-  selectedJSON = JSON.stringify({
-    type: 'Feature',
-    ...(feature.id === undefined ? {} : {id: feature.id}),
-    source,
-    sourceLayer,
-    styleLayer,
-    properties,
-    geometry: feature.geometry,
-  }, null, 2);
-  document.getElementById('feature-modal-json').textContent = selectedJSON;
-  copyStatus.textContent = '';
-  dialog.querySelector('details').open = false;
-  if (!dialog.open) dialog.showModal();
-}
-
-function clearDialog() {
-  if (dialog.open) dialog.close();
-}
-
-dialog.addEventListener('click', event => {
-  // A native <dialog> dispatches backdrop clicks to the dialog itself.
-  // Only close when the pointer is outside its visible rectangle so clicks
-  // on the modal content (including blank/padded areas) do not dismiss it.
-  if (event.target !== dialog) return;
-  const bounds = dialog.getBoundingClientRect();
-  const outside = event.clientX < bounds.left || event.clientX > bounds.right
-    || event.clientY < bounds.top || event.clientY > bounds.bottom;
-  if (outside) dialog.close();
-});
-
-dialog.addEventListener('close', () => controller?.clearFeatureSelection());
-document.getElementById('feature-modal-close').addEventListener('click', () => dialog.close());
-document.getElementById('feature-modal-copy').addEventListener('click', async () => {
-  try {
-    await navigator.clipboard.writeText(selectedJSON);
-    copyStatus.textContent = 'JSON을 복사했어요.';
-  } catch {
-    copyStatus.textContent = '복사할 수 없습니다. 보안 연결(HTTPS)을 확인해 주세요.';
-  }
-});
 
 try {
-  controller = createMap({
-    lib: maplibregl,
-    container: 'map',
-    roadStyleWidths: savedRoadStyleWidths,
-    onReady: () => {
-      if (roadStyleButton && roadStylePanel && roadWidthInput && centerWidthInput) {
-        roadStyleButton.disabled = false;
-        centerWidthInput.disabled = false;
-        roadWidthInput.disabled = false;
-      }
-      if (modeButton) modeButton.disabled = false;
-      updateModeButton(false);
-    },
-    onModeChange: updateModeButton,
-    onFeatureSelect: inspectFeature,
-    onFeatureClear: clearDialog,
-    onError: () => updateStatus('일부 지도 타일을 불러오지 못했습니다. 네트워크를 확인해 주세요.', 'error'),
-  });
-  const updateZoomLevel = () => {
-    if (zoomLevelValue) zoomLevelValue.textContent = controller.map.getZoom().toFixed(1);
-  };
-  // MapLibre emits zoom for wheel/pinch gestures, buttons, flyTo and 2D/3D transitions.
-  controller.map.on('zoom', updateZoomLevel);
-  updateZoomLevel();
-
-  document.getElementById('zoom-in').addEventListener('click', controller.zoomIn);
-  document.getElementById('zoom-out').addEventListener('click', controller.zoomOut);
-  const field = mountFieldControls(controller.map, document.getElementById('field-ui'), (enabled, options) => {
-    controller.setFieldEnabled(enabled, options);
-  }, controller.camera);
-  mountUserLocation(controller.map,maplibregl,document.getElementById('user-location'),{
-    isField:field.isActive,trigger:document.getElementById('locate-me'),
-  });
-  modeButton?.addEventListener('click', () => {
-    if (!controller.is3DEnabled() && controller.map.getZoom() >= FIELD.enterZoom) {
-      field.enter({align:false});
-      return;
-    }
-    if (controller.is3DEnabled()) field.exit({camera:false});
-    controller.toggle3D();
-  });
+  start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
 } catch (error) {
-  console.error('Map preview initialization failed:', error);
-  updateStatus('지도를 시작하지 못했습니다. WebGL 지원과 네트워크를 확인해 주세요.', 'error');
+  console.error('Map initialization failed',error);
+  notify('지도를 열지 못했어요. 네트워크와 WebGL 지원을 확인해 주세요.',0);
 }
