@@ -1,5 +1,5 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {REVEAL_ROADS} from './road-visibility.js?v=level1';
+import {solidBuildings} from './road-visibility.js?v=blocks2';
 // Window geometry is illustrative: real footprints, synthetic window placement.
 // Render thin outward strips as ordinary extrusions so the building depth buffer
 // hides windows on the far wall. No canvas over the map or new remote assets.
@@ -127,7 +127,7 @@ export function attachFacades(map,{onWindows=()=>{}}={}) {
     const center=map.getCenter();
     // The center of a pitched map is not the eye: cover the visible foreground
     // and nearby horizon, while capping geometry for phone GPUs.
-    const data=facadeWindows(map.querySourceFeatures('openmaptiles',{sourceLayer:'building'}),center,{bearing:map.getBearing(),pitch:map.getPitch()});
+    const data=facadeWindows(solidBuildings(map),center,{bearing:map.getBearing(),pitch:map.getPitch()});
     const stamp=JSON.stringify(data);
     if (stamp!==last) {source.setData(data);last=stamp;}
     onWindows(data);
@@ -166,7 +166,7 @@ export function attachFacades(map,{onWindows=()=>{}}={}) {
           'fill-extrusion-color-transition':{duration:80,delay:0},
           'fill-extrusion-base':['get','floor'],'fill-extrusion-height':['get','top'],
           'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':false,
-        }},map.getLayer(REVEAL_ROADS)?REVEAL_ROADS:'major-place-labels');
+        }},map.getLayer('major-place-labels')?'major-place-labels':undefined);
     }
     map.setLayoutProperty(FACADE_ID,'visibility','visible');queue();
   }

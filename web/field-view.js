@@ -1,14 +1,14 @@
 import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
-import {REVEAL_ROADS} from './road-visibility.js?v=level1';
+import {attachCutaway,BLOCKS,GLASS} from './road-visibility.js?v=blocks2';
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachStreetLayer} from './street-layer.js?v=level1';
+import {attachStreetLayer} from './street-layer.js?v=blocks2';
 import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=level1';
-import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
+import {attachSurfaceLight} from './field-light.js?v=blocks2';
 import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
-import {attachFacades} from './field-facades.js?v=level1';
+import {attachFacades} from './field-facades.js?v=blocks2';
 import {FLAT_STREET_LAYERS, PLAN_IDS, PLAN_ZOOM, STREET, showFieldRoads} from './field-roads.js?v=map-0102';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=level1';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=blocks2';
 
 import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 
@@ -38,8 +38,11 @@ const num = (key, fallback) => ['to-number', ['get', key], fallback];
 
 function addBuildings(map) {
   if (!map.getSource('openmaptiles') || map.getLayer(FIELD_BUILDINGS)) return;
+  const local=map.getSource(BLOCKS) && map.setFilter;
+  const source=local?{source:BLOCKS}:{source:'openmaptiles','source-layer':'building'};
+  const before=map.getLayer('major-place-labels')?'major-place-labels':undefined;
   map.addLayer({
-    id: FIELD_BUILDINGS, type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building',
+    id: FIELD_BUILDINGS, type: 'fill-extrusion', ...source,
     minzoom: 15, layout: {visibility: 'none'},
     filter: visibleBuilding,
     paint: {
@@ -49,7 +52,13 @@ function addBuildings(map) {
       'fill-extrusion-opacity': 1,
       'fill-extrusion-vertical-gradient': true,
     },
-  }, map.getLayer(REVEAL_ROADS) ? REVEAL_ROADS : 'major-place-labels');
+  },before);
+  if (local) map.addLayer({
+    id:GLASS,type:'fill-extrusion',source:BLOCKS,minzoom:15,
+    layout:{visibility:'none'},filter:['==',['id'],-1],
+    paint:{...extrusionLevels,'fill-extrusion-color':'#87a7ba',
+      'fill-extrusion-opacity':.19,'fill-extrusion-vertical-gradient':true},
+  },before);
 }
 
 // Spherical move, so the same control works at any latitude.
@@ -65,6 +74,7 @@ export function stepToward({lng, lat}, bearing, metres = FIELD.stepMetres) {
 export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLight = () => {}} = {}) {
   const drive = overviewCamera ?? createDriveCamera(map);
   let ready = false, active = false, view, appearance, reflections = true, neon = false;
+  const cutaway=attachCutaway(map);
   const curb=attachCurbReflections(map,STREET.edge);
   const facades=attachFacades(map,{onWindows: data=>curb.update(data.features)});
   const streetscape = attachStreetscape(map);
@@ -75,6 +85,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     if (!active) return;
     for (const [i,[id,property,day]] of GROUND.entries()) if(map.getLayer(id))
       map.setPaintProperty(id,property,neon?NIGHT_GROUND[i]:day);
+    if(map.getLayer(GLASS)) map.setPaintProperty(GLASS,'fill-extrusion-color',neon?'#394b66':'#87a7ba');
     if(map.getLayer(FIELD_BUILDINGS)) map.setPaintProperty(FIELD_BUILDINGS,'fill-extrusion-color',neon?NIGHT_BUILDING:DAY_BUILDING);
     for(const [id,day,night] of STREET_MATERIALS) if(map.getLayer(id)) map.setPaintProperty(id,'line-color',neon?night:day);
     try { map.setSky?.(neon?DARK_SKY:SKY); map.setLight?.(neon?DARK_LIGHT:LIGHT); } catch (error) {
@@ -87,7 +98,9 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   }
   function applyStyle() {
     if (!active) return;
+    cutaway.setActive(true);
     addBuildings(map);
+    if(map.getLayer(GLASS)) map.setLayoutProperty(GLASS,'visibility','visible');
     const streets = showFieldRoads(map,true);
     const visibility = new Map();
     for (const id of streets ? [...flatLayers,...FLAT_STREET_LAYERS] : flatLayers) {
@@ -111,6 +124,8 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   }
   function restoreStyle() {
     city.setActive(false);
+    cutaway.setActive(false);
+    if(map.getLayer(GLASS)) map.setLayoutProperty(GLASS,'visibility','none');
     light.setActive(false);
     curb.setEnabled(false);
     showFieldRoads(map,false);
@@ -230,7 +245,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
       if (!overviewCamera) drive.exit();
       map.off('zoom', onZoom);
       map.off('load', onLoad); map.off('style.load', applyStyle); map.off('zoomend', finishZoom);
-      city.destroy(); light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
+      cutaway.destroy(); city.destroy(); light.destroy(); curb.destroy(); facades.destroy(); streetscape.destroy(); laneIndex.destroy();
     },
   };
 }

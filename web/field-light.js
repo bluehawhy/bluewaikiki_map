@@ -154,7 +154,7 @@ export function attachSurfaceLight(map, {
         const paint = water ? {'fill-pattern':sprite, 'fill-opacity':.9} : {
           'line-pattern':sprite,
           'line-width':map.getPaintProperty(originalId,'line-width') ?? 4,
-          'line-opacity':originalId.includes('asphalt') ? .94 : originalId === 'major-roads' ? .87 : .69,
+          'line-opacity':originalId.includes('asphalt') ? .28 : originalId === 'major-roads' ? .87 : .69,
         };
         const before = water ? layers[idx + 1]?.id : layers.find(s => s.id === beforeLane)?.id;
         map.addLayer({

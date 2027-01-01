@@ -1,5 +1,4 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {BEFORE_ROADS} from './road-visibility.js?v=level1';
 import {roadProfile} from './field-roads.js?v=street-20261217f';
 import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
@@ -211,7 +210,7 @@ export function attachStreetscape(map) {
     if(!map.getSource(SHADE_SRC)) map.addSource(SHADE_SRC,{type:'geojson',data:EMPTY,maxzoom:19});
     if(!map.getLayer(SHADOWS)) map.addLayer({id:SHADOWS,source:SHADE_SRC,minzoom:17.4,type:'fill',
       layout:{visibility:'none'},paint:{'fill-color':'#455462','fill-opacity':.23}},
-      map.getLayer(BEFORE_ROADS)?BEFORE_ROADS:'bw-street-sidewalk');
+      map.getLayer('bw-street-sidewalk')?'bw-street-sidewalk':undefined);
     map.setLayoutProperty(SHADOWS,'visibility','visible');
     if(!map.getLayer(FURNITURE)) map.addLayer({id:FURNITURE,source:SRC,minzoom:17.4,type:'fill-extrusion',
       layout:{visibility:'none'},paint:{

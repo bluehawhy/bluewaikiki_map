@@ -1,6 +1,6 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=level1';
-import {FIELD, attachFieldView} from './field-view.js?v=level1';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=blocks2';
+import {FIELD, attachFieldView} from './field-view.js?v=blocks2';
 import {mountUserLocation, locationPolicyAllows, singleLocation} from './user-location.js?v=20261217h';
 import {roadProfile} from './field-roads.js?v=map-0102';
 import {labelOf, categoryOf, validPoint, parsePoint, nearby, metresFrom} from './places.js?v=map-0102c';
@@ -230,10 +230,17 @@ function start(lib,build=createMap) {
   for (const b of document.querySelectorAll('[data-turn]')) b.onclick=()=>field.turn(+b.dataset.turn);
   for (const b of document.querySelectorAll('[data-walk]')) b.onclick=()=>field.walk(+b.dataset.walk);
   for (const b of document.querySelectorAll('[data-close]')) b.onclick=close;
+  function back() {
+    if (document.activeElement===query || document.querySelector('#results:not([hidden]),.panel:not([hidden])')) {
+      close();
+      query.blur();
+    } else if (controller.is3DEnabled()) setFlat();
+    else return false;
+    return true;
+  }
+  window.blueMapBack=back;
   document.addEventListener('keydown',event=>{
-    if (event.key!=='Escape') return;
-    if (document.querySelector('#results:not([hidden]),.panel:not([hidden])')) {close();query.blur();}
-    else setFlat();
+    if (event.key==='Escape' && back()) event.preventDefault();
   });
   map.getContainer().addEventListener('pointerdown',()=>{query.blur();close();});
   map.on('rotate',()=> $('needle').style.transform='rotate('+(-map.getBearing())+'deg)');
@@ -303,7 +310,7 @@ try {
     start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
   } catch (error) {
     console.info('Using 2D canvas',error.message);
-    const fallback=await import('./canvas-map.js?v=level1');
+    const fallback=await import('./canvas-map.js?v=blocks2');
     start(await fallback.loadCanvas(),fallback.createCanvasMap);
   }
 } catch (error) {

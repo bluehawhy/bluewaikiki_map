@@ -1,128 +1,164 @@
-// Capture the map immediately before and after the road layers. The difference
-// is the actual projected road coverage, including widths, one-way dividers
-// and bends. A far-depth pass then blends it through only nearer 3D surfaces.
-// No readPixels, per-feature IDs or geometry queries during pinch/rotation.
-export const BEFORE_ROADS='bw-before-roads';
-export const REVEAL_ROADS='bw-reveal-roads';
-const AFTER_ROADS='bw-after-roads';
-const vertex=`#version 300 es
-void main(){
-  vec2 corner=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
-  gl_Position=vec4(corner*2.-1.,1.,1.);
-}`;
-const fragment=`#version 300 es
-precision highp float;
-uniform sampler2D beforeRoads, afterRoads;
-uniform float strength;
-out vec4 pixel;
-void main(){
-  ivec2 p=ivec2(gl_FragCoord.xy);
-  vec3 base=texelFetch(beforeRoads,p,0).rgb;
-  vec4 road=texelFetch(afterRoads,p,0);
-  vec3 delta=abs(road.rgb-base);
-  float coverage=smoothstep(.004,.045,max(delta.r,max(delta.g,delta.b)));
-  pixel=road*(strength*coverage);
-}`;
+import {buildingLevels} from './building-height.js?v=level1';
+import {roadProfile} from './field-roads.js?v=map-0102';
 
-function createPass(gl) {
-  const program=gl.createProgram();
-  for (const [type,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]) {
-    const shader=gl.createShader(type);
-    gl.shaderSource(shader,source);
-    gl.compileShader(shader);
-    gl.attachShader(program,shader);
-    gl.deleteShader(shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program,gl.LINK_STATUS)) {
-    const error=gl.getProgramInfoLog(program);
-    gl.deleteProgram(program);
-    throw new Error(error);
-  }
-  const textures=[gl.createTexture(),gl.createTexture()];
-  const uniforms=['beforeRoads','afterRoads','strength'].map(name=>gl.getUniformLocation(program,name));
-  let width=0,height=0,stage=0;
-  function capture(index) {
-    const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
-    if (!w || !h || (index===1 && stage!==1)) return;
-    gl.activeTexture(gl.TEXTURE0);
-    if (width!==w || height!==h) {
-      width=w;height=h;
-      for (const tex of textures) {
-        gl.bindTexture(gl.TEXTURE_2D,tex);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
-      }
-    }
-    gl.bindTexture(gl.TEXTURE_2D,textures[index]);
-    gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
-    gl.bindTexture(gl.TEXTURE_2D,null);
-    stage=index+1;
-  }
-  function draw(strength) {
-    if (stage!==2) return;
-    stage=0;
-    gl.useProgram(program);
-    gl.bindVertexArray(null);
-    textures.forEach((tex,i)=>{
-      gl.activeTexture(gl.TEXTURE0+i);
-      gl.bindTexture(gl.TEXTURE_2D,tex);
-      gl.uniform1i(uniforms[i],i);
-    });
-    gl.uniform1f(uniforms[2],strength);
-    // MapLibre reserves the far end of the depth buffer for the basemap.
-    // Only pixels written by extruded buildings/walls pass GREATER.
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthFunc(gl.GREATER);
-    gl.depthMask(false);
-    gl.disable(gl.CULL_FACE);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.depthMask(true);
-    gl.depthFunc(gl.LEQUAL);
-    gl.bindTexture(gl.TEXTURE_2D,null);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,null);
-  }
-  return {capture,draw,destroy(){
-    for (const tex of textures) gl.deleteTexture(tex);
-    gl.deleteProgram(program);
-  }};
+// Map tiles group hundreds of equal-height buildings into a single feature.
+// Split them before applying visibility so only the obstructing footprint fades.
+export const BLOCKS='bw-street-blocks';
+export const GLASS='bw-street-cutaway';
+export const SOLID='bw-field-buildings';
+const metres=111319.4908;
+const radians=Math.PI/180;
+const empty={type:'FeatureCollection',features:[]};
+const viewData=new WeakMap();
+
+export const streetBlocks=map=>viewData.get(map);
+export function solidBuildings(map) {
+  const data=viewData.get(map);
+  return data ? data.blocks.filter(f=>!data.hidden.has(f.id)) :
+    map.querySourceFeatures('openmaptiles',{sourceLayer:'building'});
 }
 
-export function installRoadVisibility(map) {
-  if (!map.getLayer('local-roads-border') || map.getLayer(REVEAL_ROADS)) return;
-  let pass,failed=false;
-  const release=()=>{pass?.destroy();pass=undefined;};
-  const reset=()=>{pass=undefined;failed=false;};
-  const steps=[
-    [BEFORE_ROADS,'local-roads-border'],
-    [AFTER_ROADS,'bw-selected-building-fill'],
-    [REVEAL_ROADS,'major-place-labels'],
-  ];
-  for (const [i,[id,before]] of steps.entries()) {
-    map.addLayer({
-      id,type:'custom',renderingMode:'3d',
-      onAdd(){if (i===0) map.on('webglcontextrestored',reset);},
-      onRemove(){if (i===0) {map.off('webglcontextrestored',reset);release();}},
-      render(gl) {
-        const pitch=map.getPitch();
-        if (pitch<1 || map.getZoom()<14 || failed) {
-          if (i===0 && pass) release();
-          return;
-        }
-        try {
-          if (i===0) pass??=createPass(gl);
-          if (i<2) pass?.capture(i);
-          else pass?.draw(.68*Math.min(1,pitch/18));
-        } catch(error) {
-          failed=true;
-          release();
-          console.warn('Road visibility layer unavailable',error);
-        }
-      },
-    },map.getLayer(before)?before:undefined);
+function inside([x,y],rings) {
+  let result=false;
+  for (const ring of rings) {
+    for(let i=1;i<ring.length;i++){
+      const [a,b]=ring[i-1],[c,d]=ring[i];
+      if ((b>y)!==(d>y) && x<a+(c-a)*(y-b)/(d-b)) result=!result;
+    }
   }
+  return result;
+}
+
+// Intersect the eye-to-road segment with the vertical extent of the block
+// first, then with its footprint. Preserve courtyard holes and raised floors.
+function blocksRay(eye,height,target,block) {
+  const {base,top,rings}=block;
+  if (height<=base) return false;
+  const start=Math.max(0,1-top/height),end=1-base/height;
+  const [x,y]=eye,dx=target[0]-x,dy=target[1]-y;
+  if (inside([x+dx*start,y+dy*start],rings)) return true;
+  for (const ring of rings) for(let i=1;i<ring.length;i++) {
+    const [a,b]=ring[i-1],ex=ring[i][0]-a,ey=ring[i][1]-b;
+    const det=dx*ey-dy*ex;
+    if (Math.abs(det)<1e-9) continue;
+    const t=((a-x)*ey-(b-y)*ex)/det;
+    const u=((a-x)*dy-(b-y)*dx)/det;
+    if(t>=start && t<=end && u>=0 && u<=1) return true;
+  }
+  return false;
+}
+
+function localData(map) {
+  const origin=map.getCenter(),scale=metres*Math.cos(origin.lat*radians);
+  const xy=([lng,lat])=>[(lng-origin.lng)*scale,(lat-origin.lat)*metres];
+  const blocks=[],bounds=[],roads=[],seen=new Set();
+  const query=sourceLayer=>map.querySourceFeatures('openmaptiles',{sourceLayer});
+  for(const f of query('building')) {
+    const g=f.geometry,p=f.properties;
+    if (['1','true'].includes(String(p.hide_3d))) continue;
+    const {base,top}=buildingLevels(p);
+    for(const polygon of g.type==='MultiPolygon'?g.coordinates:g.type==='Polygon'?[g.coordinates]:[]) {
+      if(!polygon[0]?.length) continue;
+      const [x,y]=xy(polygon[0][0]);
+      if(Math.abs(x)>1250 || Math.abs(y)>1250) continue;
+      const key=[polygon[0][0],polygon[0][1],polygon[0].length,base,top].join('/');
+      if(seen.has(key)) continue;
+      seen.add(key);
+      const id=blocks.length+1;
+      const rings=polygon.map(ring=>ring.map(xy));
+      let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+      for(const [a,b] of rings[0]) {
+        x0=Math.min(a,x0); x1=Math.max(a,x1); y0=Math.min(b,y0); y1=Math.max(b,y1);
+      }
+      bounds.push({id,x0,x1,y0,y1,rings,base,top});
+      blocks.push({type:'Feature',id,properties:{...p},geometry:{type:'Polygon',coordinates:polygon}});
+    }
+  }
+  for (const f of query('transportation')) {
+    if(!roadProfile(f.properties)) continue;
+    const g=f.geometry;
+    for (const line of g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[]) {
+      for(let i=1;i<line.length;i++) {
+        const [x,y]=xy(line[i-1]),[u,v]=xy(line[i]);
+        if(Math.min(x,u)>500 || Math.max(x,u)<-500 || Math.min(y,v)>500 || Math.max(y,v)<-500) continue;
+        const dx=u-x,dy=v-y,len2=dx*dx+dy*dy;
+        if(len2>1) roads.push({x,y,dx,dy,len2});
+      }
+    }
+  }
+  return {xy,blocks,bounds,roads,hidden:new Set(),stamp:null};
+}
+
+function updateSight(map,data) {
+  const {lng,lat}=map.getCenter(),[x,y]=data.xy([lng,lat]);
+  const pitch=map.getPitch()*radians,heading=map.getBearing()*radians;
+  const focal=map.getContainer().clientHeight/(2*Math.tan(map.getVerticalFieldOfView()*radians/2));
+  const distance=focal*40075016.6856*Math.cos(lat*radians)/(512*2**map.getZoom());
+  const ahead=distance*Math.sin(pitch),height=distance*Math.cos(pitch);
+  const eye=[x-Math.sin(heading)*ahead,y-Math.cos(heading)*ahead];
+  let target=null,best=32**2;
+  for(const r of data.roads) {
+    const t=Math.max(0,Math.min(1,((x-r.x)*r.dx+(y-r.y)*r.dy)/r.len2));
+    const u=r.x+r.dx*t,v=r.y+r.dy*t,d=(x-u)**2+(y-v)**2;
+    if(d<best) {target=[u,v];best=d;}
+  }
+  const cut=[],fade=[];
+  const left=Math.min(eye[0],x)-34,right=Math.max(eye[0],x)+34;
+  const bottom=Math.min(eye[1],y)-34,above=Math.max(eye[1],y)+34;
+  for(const b of data.bounds) {
+    if(b.x1<left || b.x0>right || b.y1<bottom || b.y0>above) continue;
+    if(height>=b.base && height<=b.top+.7 && inside(eye,b.rings)) cut.push(b.id);
+    else if(blocksRay(eye,height,[x,y],b) || (target && blocksRay(eye,height,target,b))) fade.push(b.id);
+  }
+  const stamp=cut.join(',')+'|'+fade.join(',');
+  if(data.stamp===stamp) return;
+  data.stamp=stamp;
+  data.hidden=new Set([...cut,...fade]);
+  const member=ids=>ids.length ? ['in',['id'],['literal',ids]] : ['==',['id'],-1];
+  map.setFilter(SOLID,['!',member([...data.hidden])]);
+  map.setFilter(GLASS,member(fade));
+}
+
+export function attachCutaway(map) {
+  let active=false,timer,dirty=true;
+  const supported=map.querySourceFeatures && map.addSource && map.setFilter;
+  function refresh() {
+    timer=undefined;
+    if(!active || !map.getLayer(SOLID) || !map.getSource(BLOCKS)) return;
+    const c=map.getCenter();
+    let data=viewData.get(map);
+    // Batch incoming tiles while panning. Keep testing the line of sight
+    // on every update without reindexing the neighbourhood for each tile.
+    if(!data || (dirty && !map.isMoving()) || Math.hypot(...data.xy([c.lng,c.lat]))>200) {
+      dirty=false;
+      data=localData(map);
+      viewData.set(map,data);
+      map.getSource(BLOCKS).setData({type:'FeatureCollection',features:data.blocks});
+    }
+    updateSight(map,data);
+  }
+  function queue() {
+    if(active && timer===undefined) timer=setTimeout(refresh,60);
+  }
+  function tiles(e) {
+    if(active && e.sourceId==='openmaptiles' && e.sourceDataType==='content') {dirty=true;queue();}
+  }
+  function setActive(next) {
+    if(!supported) return;
+    active=next;
+    clearTimeout(timer);timer=undefined;
+    if(active) {
+      if(!map.getSource(BLOCKS)) map.addSource(BLOCKS,{type:'geojson',data:empty,maxzoom:18,tolerance:0});
+      dirty=true;
+      queue();
+    } else {
+      viewData.delete(map);
+      map.getSource(BLOCKS)?.setData(empty);
+    }
+  }
+  map.on('move',queue);map.on('moveend',queue);map.on('sourcedata',tiles);
+  return {setActive,destroy(){
+    setActive(false);
+    map.off('move',queue);map.off('moveend',queue);map.off('sourcedata',tiles);
+  }};
 }

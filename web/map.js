@@ -1,7 +1,6 @@
 import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
-import {installRoadVisibility} from './road-visibility.js?v=level1';
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
-import {attachFeatureInspector} from './feature-inspector.js?v=level1';
+import {attachFeatureInspector} from './feature-inspector.js?v=blocks2';
 import {streetDesign, FLAT_STREET_LAYERS, PLAN_ZOOM} from './field-roads.js?v=map-0102';
 import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=level1';
 export const INITIAL_VIEW = Object.freeze({
@@ -223,7 +222,6 @@ export function createMap({
   // Reapply current widths whenever a framework replaces/reloads the style.
   map.on('style.load', initializeRoadPaint);
   map.on('style.load', updateBuildingLayers);
-  map.on('style.load', () => installRoadVisibility(map));
   map.on('load', () => onReady?.(map));
   map.on('error', event => onError?.(event?.error || new Error('Map tile unavailable')));
 

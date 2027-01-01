@@ -48,7 +48,7 @@ function clickedFeature(map, point, threeDEnabled) {
       : ['buildings']);
   if (buildingLayers.length) {
     const hit = map.queryRenderedFeatures(point, {layers: buildingLayers})
-      .find(f => f.source === 'openmaptiles' && f.sourceLayer === 'building');
+      .find(f => (f.source === 'openmaptiles' && f.sourceLayer === 'building') || f.source === 'bw-street-blocks');
     if (hit) return {kind: 'building', hit};
   }
 

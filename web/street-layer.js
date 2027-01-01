@@ -1,8 +1,8 @@
-import {REVEAL_ROADS} from './road-visibility.js?v=level1';
+import {streetBlocks} from './road-visibility.js?v=blocks2';
 import {atlas} from './drive/atlas.js';
 import {streetModels} from './drive/world.js?v=street-1231b';
 import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231b';
-import {mercator,metre,streetScene} from './street-scene.js?v=level1';
+import {mercator,metre,streetScene} from './street-scene.js?v=blocks2';
 import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
 const vertex = `#version 300 es
@@ -118,7 +118,7 @@ function renderer(gl) {
   const ground=mesh();
   setOffsets(ground,[0,0,0,1]);
   let current;
-  function render(map,frame,scene,night,reflections,walls){
+  function render(map,frame,scene,night,reflections){
     if(current!==scene){
       gl.bindBuffer(gl.ARRAY_BUFFER,ground.vertices);
       gl.bufferData(gl.ARRAY_BUFFER,scene.vertices,gl.DYNAMIC_DRAW);
@@ -141,7 +141,7 @@ function renderer(gl) {
     gl.depthMask(true);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    if(!walls && !night && pitch>Math.PI*.5-.5/focal){
+    if(!night && pitch>Math.PI*.5-.5/focal){
       gl.useProgram(sky.p);
       gl.uniform2f(sky.u.size,w,h);
       gl.uniform1f(sky.u.lens,h*focal);
@@ -163,11 +163,22 @@ function renderer(gl) {
     gl.bindVertexArray(ground.vao);
     // Keep the illuminated shop fronts and wet street materials at night.
     if(!night) {
-      const first=walls?0:scene.wallCount;
-      const count=walls?scene.wallCount:ground.count-first;
-      gl.drawArraysInstanced(gl.TRIANGLES,first,count,1);
+      // Do not put opaque glass back over a cutaway. Avoid drawing stale
+      // wall ranges after the neighbourhood was rebuilt on a tile change.
+      const data=streetBlocks(map);
+      if(data && data===scene.blocks) {
+        let first=0;
+        for(const wall of scene.walls) {
+          if(!data.hidden.has(wall.id)) continue;
+          if(wall.start>first) gl.drawArraysInstanced(gl.TRIANGLES,first,wall.start-first,1);
+          first=wall.end;
+        }
+        if(scene.wallCount>first) gl.drawArraysInstanced(gl.TRIANGLES,first,scene.wallCount-first,1);
+      }
+      if(ground.count>scene.wallCount)
+        gl.drawArraysInstanced(gl.TRIANGLES,scene.wallCount,ground.count-scene.wallCount,1);
     }
-    if(!walls) for(const [name,batch] of Object.entries(models)){
+    for(const [name,batch] of Object.entries(models)){
       if(!batch.amount)continue;
       gl.uniform1i(u.traffic,name.startsWith('car')?1:0);
       gl.bindVertexArray(batch.vao);
@@ -186,24 +197,25 @@ export function attachStreetLayer(map) {
   function refresh() {
     timer=undefined;
     if(!active || failed || map.isMoving() || !map.getSource('openmaptiles'))return;
-    const buildings=map.querySourceFeatures('openmaptiles',{sourceLayer:'building'});
+    const blocks=streetBlocks(map);
+    const buildings=blocks?.blocks??map.querySourceFeatures('openmaptiles',{sourceLayer:'building'});
     const roads=enrichedRoads(map);
     if(!roads.length && !buildings.length && !map.isSourceLoaded('openmaptiles'))return;
     scene=streetScene(map.getCenter(),roads,buildings);
+    scene.blocks=blocks;
     map.triggerRepaint();
   }
   function schedule(){
     if(active && timer===undefined && !failed)timer=setTimeout(refresh,160);
   }
-  const onData=e=>{if(e.sourceId==='openmaptiles' && e.sourceDataType==='content')schedule();};
-  const wallId='bw-drive-walls';
-  const makeLayer=(layerId,walls)=>({
-    id:layerId,type:'custom',renderingMode:'3d',
+  const onData=e=>{if((e.sourceId==='openmaptiles' || e.sourceId==='bw-street-blocks' && scene?.blocks!==streetBlocks(map)) && e.sourceDataType==='content')schedule();};
+  const layer={
+    id,type:'custom',renderingMode:'3d',
     render(gl,frame){
-      if(!active || !scene || failed || (night && walls) || map.getZoom()<17.4)return;
+      if(!active || !scene || failed || map.getZoom()<17.4)return;
       try {
         gpu??=renderer(gl);
-        gpu.render(map,frame,scene,night,reflections,walls);
+        gpu.render(map,frame,scene,night,reflections);
       } catch(error) {
         failed=true;
         gl.bindVertexArray(null);
@@ -211,18 +223,16 @@ export function attachStreetLayer(map) {
       }
     },
     onRemove(){gpu?.destroy();gpu=undefined;},
-  });
+  };
   function setActive(value){
     active=value;
     clearTimeout(timer);timer=undefined;
     if(!active){
       scene=undefined;
       if(map.getLayer(id))map.removeLayer(id);
-      if(map.getLayer(wallId))map.removeLayer(wallId);
       return;
     }
-    if(!map.getLayer(wallId))map.addLayer(makeLayer(wallId,true),map.getLayer(REVEAL_ROADS)?REVEAL_ROADS:'major-place-labels');
-    if(!map.getLayer(id))map.addLayer(makeLayer(id,false),map.getLayer('major-place-labels')?'major-place-labels':undefined);
+    if(!map.getLayer(id))map.addLayer(layer,map.getLayer('major-place-labels')?'major-place-labels':undefined);
     schedule();
   }
   function restore(){gpu=undefined;failed=false;schedule();}

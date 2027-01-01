@@ -35,6 +35,7 @@ export function streetScene(center, roads, buildings) {
     vertex(a,0,0);vertex(b,width,0);vertex(c,width,length);
     vertex(a,0,0);vertex(c,width,length);vertex(d,0,length);
   }
+  const walls=[];
   const palette=[0x8bafc7,0x98aec1,0xbebdb7,0x799fb4,0xa0b3bc,0xb2b7bb];
   for (const feature of buildings) {
     const g=feature.geometry,p=feature.properties;
@@ -45,7 +46,8 @@ export function streetScene(center, roads, buildings) {
       if(!hull.length || !hull.some(q=>dist(q)<420))continue;
       const {base,top}=buildingLevels(p);
       if(base<3)footprints.push(hull);
-      const color=palette[Math.abs(Math.trunc(Number(feature.id)||top))%palette.length];
+      const color=palette[Math.abs(Math.round(rings[0][0][0]*100000)+Math.round(rings[0][0][1]*100000))%palette.length];
+      const start=data.length/12;
       for(const ring of rings) {
         const rim=ring===rings[0]?hull:ring.map(local);
         for(let i=1;i<rim.length && data.length<1080000;i++){
@@ -58,6 +60,7 @@ export function streetScene(center, roads, buildings) {
             [(v-z)/len,0,(x-u)/len],color,1,len,top-base);
         }
       }
+      if (data.length/12>start) walls.push({start,end:data.length/12,id:feature.id});
     }
   }
   const wallCount=data.length/12;
@@ -115,20 +118,8 @@ export function streetScene(center, roads, buildings) {
       const pos=(t,w)=>{const [u,v]=point(t,w);return [u,h,v];};
       quad(pos(a,l),pos(a,r),pos(b,r),pos(b,l),[0,1,0],color,kind,r-l,b-a);
     }
-    // Resurface major roads only. MapLibre supplies corners and small streets.
-    if(major && data.length<1600000){
-      strip(from,to,-half,half,.012,0x505865,2);
-      const a=Math.max(from,start),b=Math.min(to,len-end);
-      for(const side of [-1,1]){
-        const edge=side*(half-.38);
-        strip(a,b,edge-.08,edge+.08,.027,ivory);
-      }
-      for(let j=1;j<lanes;j++){
-        const u=(j-lanes/2)*lane;
-        if(!one && j===Math.ceil(lanes/2))strip(a,b,u-.1,u+.1,.032,0xffbf36);
-        else for(let t=a;t<b;t+=9)strip(t,Math.min(t+4,b),u-.075,u+.075,.03,ivory);
-      }
-    }
+    // MapLibre owns the continuous road surface and lane lines. Drawing
+    // independent quads per segment leaves triangles and seams on bends.
     if(s.distance>195 || profile.sidewalk<1 || len<6)continue;
     if(major && half>=4 && len>15 && crossings.length<10){
       for(const side of [-1,1]){
@@ -172,5 +163,5 @@ export function streetScene(center, roads, buildings) {
       }
     }
   }
-  return {origin,unit,wallCount,vertices:new Float32Array(data),instances};
+  return {origin,unit,walls,wallCount,vertices:new Float32Array(data),instances};
 }
