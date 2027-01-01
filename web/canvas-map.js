@@ -1,10 +1,10 @@
 // A 2D renderer for devices that cannot create a WebGL 2 context.
 // It requests the same OpenFreeMap tiles and domestic lane data as the GL map.
-import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=map-0102';
+import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=level1';
 import {roadProfile} from './field-roads.js?v=map-0102';
 import {osmWayId, loadIndex} from './osm-lanes.js?v=canvas-1';
 import {labelOf,categoryOf} from './places.js?v=map-0102c';
-import {stepToward} from './field-view.js?v=map-0102';
+import {stepToward} from './field-view.js?v=level1';
 
 export async function loadCanvas() {
   const base='https://cdn.jsdelivr.net/npm/ol@10.6.1/';
@@ -122,7 +122,8 @@ export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onRead
   const record=f=>index?.get(osmWayId(f.getId()));
   const layer=new ol.layer.VectorTile({source,declutter:true,renderMode:'vector',
     style:(f,res)=>canvasStyle(ol,f,res,widths,record(f))});
-  const scene=new ol.Map({target,view,layers:[layer],controls:[
+  const scene=new ol.Map({target,view,layers:[layer],
+    interactions:ol.interaction.defaults.defaults({pinchRotate:true,pinchZoom:true}),controls:[
     new ol.control.ScaleLine({minWidth:55}),new ol.control.Attribution({collapsible:true,collapsed:true}),
   ]});
   loadIndex().then(data=>{index=data;layer.changed();});

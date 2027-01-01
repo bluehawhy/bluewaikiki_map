@@ -1,3 +1,4 @@
+import {buildingLevels} from './building-height.js?v=level1';
 import {roadProfile} from './field-roads.js?v=street-20261217f';
 
 const radians = Math.PI / 180;
@@ -42,8 +43,7 @@ export function streetScene(center, roads, buildings) {
     for (const rings of polys) {
       const hull=rings[0].map(local);
       if(!hull.length || !hull.some(q=>dist(q)<420))continue;
-      const base=Math.max(0,Number(p.render_min_height)||0);
-      const top=Math.max(base+2,Number(p.render_height)||6);
+      const {base,top}=buildingLevels(p);
       if(base<3)footprints.push(hull);
       const color=palette[Math.abs(Math.trunc(Number(feature.id)||top))%palette.length];
       for(const ring of rings) {
@@ -60,6 +60,7 @@ export function streetScene(center, roads, buildings) {
       }
     }
   }
+  const wallCount=data.length/12;
   const nodes=new Map();
   for(const road of roads) {
     const p=road.properties,profile=roadProfile(p);
@@ -171,5 +172,5 @@ export function streetScene(center, roads, buildings) {
       }
     }
   }
-  return {origin,unit,vertices:new Float32Array(data),instances};
+  return {origin,unit,wallCount,vertices:new Float32Array(data),instances};
 }

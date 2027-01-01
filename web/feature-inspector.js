@@ -1,3 +1,4 @@
+import {extrusionLevels} from './building-height.js?v=level1';
 // Inspect actual, currently-rendered OpenMapTiles features without modifying OSM.
 const ROAD_LAYERS = ['bw-plan-asphalt', 'bw-street-asphalt', 'major-roads', 'local-roads', 'pedestrian-paths'];
 const ROAD_SOURCE = 'bw-road-selection';
@@ -132,10 +133,7 @@ export function attachFeatureInspector(map, {onSelect, onClear} = {}) {
         paint: {
           'fill-extrusion-color': '#F2A14D',
           'fill-extrusion-opacity': 0.9,
-          'fill-extrusion-height': ['max', 3,
-            ['to-number', ['get', 'render_height'], 9]],
-          'fill-extrusion-base': ['max', 0,
-            ['to-number', ['get', 'render_min_height'], 0]],
+          ...extrusionLevels,
         },
       }, beforeLabel);
     }

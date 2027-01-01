@@ -1,5 +1,6 @@
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=map-0102';
-import {FIELD, attachFieldView} from './field-view.js?v=map-0102';
+import {buildingLevels} from './building-height.js?v=level1';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=level1';
+import {FIELD, attachFieldView} from './field-view.js?v=level1';
 import {mountUserLocation, locationPolicyAllows, singleLocation} from './user-location.js?v=20261217h';
 import {roadProfile} from './field-roads.js?v=map-0102';
 import {labelOf, categoryOf, validPoint, parsePoint, nearby, metresFrom} from './places.js?v=map-0102c';
@@ -115,7 +116,7 @@ function start(lib,build=createMap) {
     const {kind,feature,center,lanes}=selection,p=feature.properties;
     const type=kind==='place'?categoryOf(p):kind==='building'?'건물':'도로';
     let extra='';
-    if (kind==='building' && +p.render_height>0) extra='추정 높이 '+Math.round(+p.render_height)+'m';
+    if (kind==='building' && +p.render_height>0) extra='추정 높이 '+Math.round(buildingLevels(p).top)+'m';
     if (kind==='road') {
       const profile=roadProfile(p);
       const count=lanes || +p.lanes;
@@ -302,7 +303,7 @@ try {
     start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
   } catch (error) {
     console.info('Using 2D canvas',error.message);
-    const fallback=await import('./canvas-map.js?v=canvas-2');
+    const fallback=await import('./canvas-map.js?v=level1');
     start(await fallback.loadCanvas(),fallback.createCanvasMap);
   }
 } catch (error) {

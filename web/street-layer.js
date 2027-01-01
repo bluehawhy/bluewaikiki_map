@@ -1,7 +1,8 @@
+import {REVEAL_ROADS} from './road-visibility.js?v=level1';
 import {atlas} from './drive/atlas.js';
 import {streetModels} from './drive/world.js?v=street-1231b';
 import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231b';
-import {mercator,metre,streetScene} from './street-scene.js?v=street-1231b';
+import {mercator,metre,streetScene} from './street-scene.js?v=level1';
 import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
 const vertex = `#version 300 es
@@ -30,7 +31,9 @@ void main(){
   uv=surface.yz;
   color=tint;
   gl_Position=clip*vec4(world,1.);
-  if(kind==1) gl_Position.z-=.000003*gl_Position.w;
+  // Bias the glass just ahead of the matching extrusion without lifting
+  // the wall or pulling a distant facade through a nearer roof.
+  if(kind==1) gl_Position.z-=min(.000003*gl_Position.w,.0015);
   // Cull a whole nearby vehicle before it fills the driver's field of view.
   vec2 delta=placement.xy-camera.xz;
   bool obstructs=traffic && abs(dot(delta,vec2(facing.y,-facing.x)))<2.3 && length(delta)<12.;
@@ -115,7 +118,7 @@ function renderer(gl) {
   const ground=mesh();
   setOffsets(ground,[0,0,0,1]);
   let current;
-  function render(map,frame,scene,night,reflections){
+  function render(map,frame,scene,night,reflections,walls){
     if(current!==scene){
       gl.bindBuffer(gl.ARRAY_BUFFER,ground.vertices);
       gl.bufferData(gl.ARRAY_BUFFER,scene.vertices,gl.DYNAMIC_DRAW);
@@ -138,7 +141,7 @@ function renderer(gl) {
     gl.depthMask(true);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
-    if(!night && pitch>Math.PI*.5-.5/focal){
+    if(!walls && !night && pitch>Math.PI*.5-.5/focal){
       gl.useProgram(sky.p);
       gl.uniform2f(sky.u.size,w,h);
       gl.uniform1f(sky.u.lens,h*focal);
@@ -159,8 +162,12 @@ function renderer(gl) {
     gl.uniform1i(u.traffic,0);
     gl.bindVertexArray(ground.vao);
     // Keep the illuminated shop fronts and wet street materials at night.
-    if(!night)gl.drawArraysInstanced(gl.TRIANGLES,0,ground.count,1);
-    for(const [name,batch] of Object.entries(models)){
+    if(!night) {
+      const first=walls?0:scene.wallCount;
+      const count=walls?scene.wallCount:ground.count-first;
+      gl.drawArraysInstanced(gl.TRIANGLES,first,count,1);
+    }
+    if(!walls) for(const [name,batch] of Object.entries(models)){
       if(!batch.amount)continue;
       gl.uniform1i(u.traffic,name.startsWith('car')?1:0);
       gl.bindVertexArray(batch.vao);
@@ -189,13 +196,14 @@ export function attachStreetLayer(map) {
     if(active && timer===undefined && !failed)timer=setTimeout(refresh,160);
   }
   const onData=e=>{if(e.sourceId==='openmaptiles' && e.sourceDataType==='content')schedule();};
-  const layer={
-    id,type:'custom',renderingMode:'3d',
+  const wallId='bw-drive-walls';
+  const makeLayer=(layerId,walls)=>({
+    id:layerId,type:'custom',renderingMode:'3d',
     render(gl,frame){
-      if(!active || !scene || failed || map.getZoom()<17.4)return;
+      if(!active || !scene || failed || (night && walls) || map.getZoom()<17.4)return;
       try {
         gpu??=renderer(gl);
-        gpu.render(map,frame,scene,night,reflections);
+        gpu.render(map,frame,scene,night,reflections,walls);
       } catch(error) {
         failed=true;
         gl.bindVertexArray(null);
@@ -203,16 +211,18 @@ export function attachStreetLayer(map) {
       }
     },
     onRemove(){gpu?.destroy();gpu=undefined;},
-  };
+  });
   function setActive(value){
     active=value;
     clearTimeout(timer);timer=undefined;
     if(!active){
       scene=undefined;
       if(map.getLayer(id))map.removeLayer(id);
+      if(map.getLayer(wallId))map.removeLayer(wallId);
       return;
     }
-    if(!map.getLayer(id))map.addLayer(layer,map.getLayer('major-place-labels')?'major-place-labels':undefined);
+    if(!map.getLayer(wallId))map.addLayer(makeLayer(wallId,true),map.getLayer(REVEAL_ROADS)?REVEAL_ROADS:'major-place-labels');
+    if(!map.getLayer(id))map.addLayer(makeLayer(id,false),map.getLayer('major-place-labels')?'major-place-labels':undefined);
     schedule();
   }
   function restore(){gpu=undefined;failed=false;schedule();}

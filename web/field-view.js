@@ -1,12 +1,14 @@
+import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
+import {REVEAL_ROADS} from './road-visibility.js?v=level1';
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachStreetLayer} from './street-layer.js?v=street-1231b';
-import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=20261230';
+import {attachStreetLayer} from './street-layer.js?v=level1';
+import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=level1';
 import {attachSurfaceLight} from './field-light.js?v=20261219-curb';
 import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
-import {attachFacades} from './field-facades.js?v=20261219-curb';
+import {attachFacades} from './field-facades.js?v=level1';
 import {FLAT_STREET_LAYERS, PLAN_IDS, PLAN_ZOOM, STREET, showFieldRoads} from './field-roads.js?v=map-0102';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=street-1231b';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=level1';
 
 import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
 
@@ -33,23 +35,21 @@ const STREET_MATERIALS = [[STREET.asphalt,['match',['get','class'],'service','#5
   [STREET.sidewalk,'#acada5','#384354'],[STREET.curb,'#d0d0c4','#68758a']];
 const reducedMotion = () => globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
 const num = (key, fallback) => ['to-number', ['get', key], fallback];
-const base = ['max', 0, num('render_min_height', 0)];
 
 function addBuildings(map) {
   if (!map.getSource('openmaptiles') || map.getLayer(FIELD_BUILDINGS)) return;
   map.addLayer({
     id: FIELD_BUILDINGS, type: 'fill-extrusion', source: 'openmaptiles', 'source-layer': 'building',
     minzoom: 15, layout: {visibility: 'none'},
-    filter: ['!', ['in', ['to-string', ['get', 'hide_3d']], ['literal', ['true', '1']]]],
+    filter: visibleBuilding,
     paint: {
       'fill-extrusion-color': ['interpolate',['linear'],num('render_height',6),0,'#bdb9b2',
         10,'#d2c7b6',25,'#bfced1',54,'#aebfc6',110,'#c7cdd2'],
-      'fill-extrusion-base': base,
-      'fill-extrusion-height': ['max', ['+', base, 2], num('render_height', 6)],
+      ...extrusionLevels,
       'fill-extrusion-opacity': 1,
       'fill-extrusion-vertical-gradient': true,
     },
-  }, map.getLayer('major-place-labels') ? 'major-place-labels' : undefined);
+  }, map.getLayer(REVEAL_ROADS) ? REVEAL_ROADS : 'major-place-labels');
 }
 
 // Spherical move, so the same control works at any latitude.
@@ -135,16 +135,16 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   function enter({align=true}={}) {
     if (!ready || active) return false;
     const zoom = map.getZoom();
+    // The map owns touch rotation. Standalone viewers restore their old policy.
+    if (!overviewCamera && map.touchZoomRotate?.isEnabled?.()) map.touchZoomRotate.enableRotation();
     view = {bearing: map.getBearing(), zoom, align, aligned: false, approaching: align && zoom < FIELD.enterZoom};
     // Find the road before changing the pitch (the flat view has more nearby tiles).
     // A zoom-triggered entry never moves away from the spot the user selected.
     const street=align && map.querySourceFeatures && map.getSource('openmaptiles')
       ? streetCamera(enrichedRoads(map),map.getCenter(), view.bearing, 145, drive.lookAhead(map.getCenter().lat)) : undefined;
     view.aligned=!!street;
-    const touch=map.touchZoomRotate;
     view.dragRotate=map.dragRotate?.isEnabled?.();
     map.dragRotate?.enable();
-    if (touch?.isEnabled?.()) touch.enableRotation();
     active = true;
     applyStyle();
     onChange(true);
@@ -167,9 +167,8 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     const flat = camera && (manual || !overviewCamera);
     if (flat) drive.exit();
     onChange(false, {flat});
+    if (!overviewCamera) map.touchZoomRotate?.disableRotation();
     if (view.dragRotate===false) map.dragRotate?.disable();
-    // Both map entry points keep pinch zoom but disable twist outside field mode.
-    map.touchZoomRotate?.disableRotation();
     if (flat) map.easeTo({pitch: 0, bearing: overviewCamera ? 0 : view.bearing,
       ...(manual && view.align && {zoom: view.zoom}), duration: reducedMotion() ? 0 : 420});
     return true;
@@ -194,7 +193,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     syncDetail();
     if (ready && !active) laneIndex.setActive(map.getZoom() >= PLAN_ZOOM);
     // Align once at the end of the approach, never fight a pan or a turn.
-    if (active && !view.aligned && map.getZoom() >= FIELD.streetZoom-.01) {
+    if (active && view.align && !view.aligned && map.getZoom() >= FIELD.streetZoom-.01) {
       view.aligned = true;
       streetscape.lookDownRoad({}, drive.lookAhead(map.getCenter().lat));
     }

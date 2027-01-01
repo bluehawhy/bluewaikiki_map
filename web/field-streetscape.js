@@ -1,3 +1,5 @@
+import {buildingLevels} from './building-height.js?v=level1';
+import {BEFORE_ROADS} from './road-visibility.js?v=level1';
 import {roadProfile} from './field-roads.js?v=street-20261217f';
 import {enrichedRoads} from './osm-lanes.js?v=20261217f';
 
@@ -21,9 +23,9 @@ export function streetShadows(buildings,center,limit=320) {
   const seen=new Set(),features=[];
   for (const building of buildings) {
     const p=building.properties||{}, g=building.geometry;
-    if (['true','1'].includes(String(p.hide_3d)) || Number(p.render_min_height)>1) continue;
+    if (['true','1'].includes(String(p.hide_3d)) || buildingLevels(p).base>1) continue;
     const polygons=g?.type==='Polygon'?[g.coordinates]:g?.type==='MultiPolygon'?g.coordinates:[];
-    const height=Math.max(3,Math.min(60,Number(p.render_height)||6));
+    const height=Math.min(60,buildingLevels(p).top);
     for (const [outer] of polygons) {
       if(!outer || outer.length<4)continue;
       const k=outer[0].map(v=>v.toFixed(6)).join(',');
@@ -209,7 +211,7 @@ export function attachStreetscape(map) {
     if(!map.getSource(SHADE_SRC)) map.addSource(SHADE_SRC,{type:'geojson',data:EMPTY,maxzoom:19});
     if(!map.getLayer(SHADOWS)) map.addLayer({id:SHADOWS,source:SHADE_SRC,minzoom:17.4,type:'fill',
       layout:{visibility:'none'},paint:{'fill-color':'#455462','fill-opacity':.23}},
-      map.getLayer('bw-street-sidewalk')?'bw-street-sidewalk':undefined);
+      map.getLayer(BEFORE_ROADS)?BEFORE_ROADS:'bw-street-sidewalk');
     map.setLayoutProperty(SHADOWS,'visibility','visible');
     if(!map.getLayer(FURNITURE)) map.addLayer({id:FURNITURE,source:SRC,minzoom:17.4,type:'fill-extrusion',
       layout:{visibility:'none'},paint:{

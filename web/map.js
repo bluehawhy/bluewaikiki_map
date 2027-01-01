@@ -1,7 +1,9 @@
+import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
+import {installRoadVisibility} from './road-visibility.js?v=level1';
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
-import {attachFeatureInspector} from './feature-inspector.js?v=map-0102';
+import {attachFeatureInspector} from './feature-inspector.js?v=level1';
 import {streetDesign, FLAT_STREET_LAYERS, PLAN_ZOOM} from './field-roads.js?v=map-0102';
-import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=20261230';
+import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=level1';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
   zoom: 16.2,
@@ -25,7 +27,7 @@ const HAS_BUILDING_DATA = [
 ];
 const BUILDING_LAYER = 'bluewaikiki-3d-buildings';
 const BUILDING_DATA_LAYER = 'bluewaikiki-3d-buildings-with-data';
-const THREE_D_VIEW = Object.freeze({bearing: -16, minZoom: 15.5});
+const THREE_D_VIEW = Object.freeze({minZoom: 15.5});
 
 // Adjustable road surface thickness and centerline width.
 // 'road' is the visual multiplier relative to the original 1x road design.
@@ -62,14 +64,6 @@ function add3DBuildingLayer(map) {
   const existingBase = map.getLayer('major-place-labels') ? 'major-place-labels' : undefined;
   // fill-extrusion-opacity is *layer-wide* in MapLibre. Use two layers so
   // individual building properties can choose truly different opacities.
-  const height = [
-    'interpolate', ['linear'], ['zoom'],
-    14, 0, 15.5, ['max', 3, ['coalesce', ['get', 'render_height'], 9]],
-  ];
-  const base = [
-    'interpolate', ['linear'], ['zoom'],
-    14, 0, 15.5, ['max', 0, ['coalesce', ['get', 'render_min_height'], 0]],
-  ];
   for (const variant of [
     {id: BUILDING_LAYER, data: false, color: BUILDING_COLOR, opacity: BUILDING_OPACITY},
     {id: BUILDING_DATA_LAYER, data: true, color: BUILDING_DATA_COLOR, opacity: BUILDING_DATA_OPACITY},
@@ -82,7 +76,7 @@ function add3DBuildingLayer(map) {
       'source-layer': 'building',
       minzoom: 14,
       filter: ['all',
-        ['!=', ['get', 'hide_3d'], true],
+        visibleBuilding,
         variant.data ? HAS_BUILDING_DATA : ['!', HAS_BUILDING_DATA],
       ],
       layout: {visibility: 'none'},
@@ -90,8 +84,7 @@ function add3DBuildingLayer(map) {
         'fill-extrusion-color': variant.color,
         'fill-extrusion-opacity': variant.opacity,
         'fill-extrusion-vertical-gradient': true,
-        'fill-extrusion-height': height,
-        'fill-extrusion-base': base,
+        ...extrusionLevels,
       },
     }, existingBase);
   }
@@ -119,11 +112,12 @@ export function createMap({
     attributionControl: false,
     dragRotate: false,
     touchPitch: false,
+    touchZoomRotate: true,
     renderWorldCopies: false,
   });
   map.addControl(new lib.AttributionControl({compact: true}), 'bottom-right');
   map.addControl(new lib.ScaleControl({maxWidth:80,unit:'metric'}), 'bottom-left');
-  map.touchZoomRotate.disableRotation();
+  map.touchZoomRotate.enableRotation();
   const camera = createDriveCamera(map);
   const inspector = attachFeatureInspector(map, {
     onSelect: onFeatureSelect,
@@ -146,7 +140,7 @@ export function createMap({
   function viewOptions(is3D, includeCenter = false) {
     const view = {
       pitch: 0,
-      bearing: is3D ? THREE_D_VIEW.bearing : 0,
+      bearing: includeCenter ? 0 : map.getBearing(),
       zoom: is3D ? Math.max(map.getZoom(), THREE_D_VIEW.minZoom) : map.getZoom(),
       duration: globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 0 : 700,
     };
@@ -229,6 +223,7 @@ export function createMap({
   // Reapply current widths whenever a framework replaces/reloads the style.
   map.on('style.load', initializeRoadPaint);
   map.on('style.load', updateBuildingLayers);
+  map.on('style.load', () => installRoadVisibility(map));
   map.on('load', () => onReady?.(map));
   map.on('error', event => onError?.(event?.error || new Error('Map tile unavailable')));
 

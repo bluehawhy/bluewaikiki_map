@@ -1,3 +1,5 @@
+import {buildingLevels} from './building-height.js?v=level1';
+import {REVEAL_ROADS} from './road-visibility.js?v=level1';
 // Window geometry is illustrative: real footprints, synthetic window placement.
 // Render thin outward strips as ordinary extrusions so the building depth buffer
 // hides windows on the far wall. No canvas over the map or new remote assets.
@@ -9,7 +11,6 @@ const EMPTY = {type:'FeatureCollection',features:[]};
 const normalized = angle => ((angle % 360) + 360) % 360;
 const keyAt = p => p.slice(0,2).map(x => Math.round(x * 1e7)).join(':');
 const mix = (a,b,t) => [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
-const bounded = (val,fallback) => val != null && Number.isFinite(Number(val)) ? Number(val) : fallback;
 
 // Ray vs nearby outline bounds. Distances and heights are in metres.
 export function reflectedNeighbour(bounds, own, x,y,z,nx,ny,bearing,pitch) {
@@ -43,8 +44,7 @@ export function facadeWindows(buildings, origin, {limit = 2400, radius = 330, be
     if (['true','1'].includes(String(feature.properties?.hide_3d))) continue;
     const geom=feature.geometry;
     const polygons=geom?.type==='Polygon'?[geom.coordinates]:geom?.type==='MultiPolygon'?geom.coordinates:[];
-    const low=Math.max(0,bounded(feature.properties?.render_min_height,0));
-    const high=Math.max(low+2,bounded(feature.properties?.render_height,6));
+    const {base:low,top:high}=buildingLevels(feature.properties);
     if (high-low<5) continue;
     for (const [rim] of polygons) {
       if (!rim || rim.length<4) continue;
@@ -166,7 +166,7 @@ export function attachFacades(map,{onWindows=()=>{}}={}) {
           'fill-extrusion-color-transition':{duration:80,delay:0},
           'fill-extrusion-base':['get','floor'],'fill-extrusion-height':['get','top'],
           'fill-extrusion-opacity':1,'fill-extrusion-vertical-gradient':false,
-        }},map.getLayer('major-place-labels')?'major-place-labels':undefined);
+        }},map.getLayer(REVEAL_ROADS)?REVEAL_ROADS:'major-place-labels');
     }
     map.setLayoutProperty(FACADE_ID,'visibility','visible');queue();
   }

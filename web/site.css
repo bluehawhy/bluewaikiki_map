@@ -10,6 +10,7 @@
 [hidden],.sprite {display:none!important}
 body {margin:0;background:#edf1ee;overscroll-behavior:none}
 .map-page,#map {position:absolute;inset:0;overflow:hidden}
+#map {touch-action:none;overscroll-behavior:contain}
 button,input {color:inherit;font:inherit;letter-spacing:inherit}
 button {padding:0;border:0;background:none;font-weight:650;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button:disabled {opacity:.56;cursor:default}
