@@ -3,7 +3,7 @@
 import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=map-0102';
 import {roadProfile} from './field-roads.js?v=map-0102';
 import {osmWayId, loadIndex} from './osm-lanes.js?v=canvas-1';
-import {labelOf,categoryOf} from './places.js?v=map-0102';
+import {labelOf,categoryOf} from './places.js?v=map-0102c';
 import {stepToward} from './field-view.js?v=map-0102';
 
 export async function loadCanvas() {
@@ -130,7 +130,7 @@ export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onRead
   const data=f=>geo.writeFeatureObject(f,{featureProjection:'EPSG:3857'});
   const center=()=>{
     const [lng,lat]=toLonLat(view.getCenter());
-    return {lng,lat,distanceTo:point=>ol.sphere.getDistance([lng,lat],point)};
+    return {lng,lat};
   };
   source.on('tileloaderror',()=>{if (!loaded) onError('Tile unavailable');});
   scene.once('rendercomplete',()=>{loaded=true;onReady();});

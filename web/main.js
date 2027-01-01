@@ -2,7 +2,7 @@ import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=map-0102';
 import {FIELD, attachFieldView} from './field-view.js?v=map-0102';
 import {mountUserLocation, locationPolicyAllows, singleLocation} from './user-location.js?v=20261217h';
 import {roadProfile} from './field-roads.js?v=map-0102';
-import {labelOf, categoryOf, validPoint, parsePoint, nearby} from './places.js?v=map-0102';
+import {labelOf, categoryOf, validPoint, parsePoint, nearby, metresFrom} from './places.js?v=map-0102c';
 
 const $ = id => document.getElementById(id);
 const widthsKey='bluewaikiki-map-road-widths-v3', savedKey='bluewaikiki-map-places-v1';
@@ -33,6 +33,7 @@ const linked=parsePoint(new URLSearchParams(location.search).get('point') || '')
 
 function start(lib,build=createMap) {
   const canvas=build!==createMap;
+  const canLocate=locationPolicyAllows(document);
   let ready=false, current, marker, category='', mode='', debounce;
   const controller=build({
     lib,container:'map',roadStyleWidths:load(widthsKey),
@@ -45,12 +46,13 @@ function start(lib,build=createMap) {
     onReady() {
       ready=true;
       for(const button of document.querySelectorAll('.dock button')) button.disabled=false;
+      if (!canLocate) $('locate-me').disabled=false;
       notify('');
       if (canvas) {
         $('tilt').title=$('street').title='3D는 WebGL 2를 지원하는 기기에서 사용할 수 있어요.';
         $('night').closest('.row').hidden=true;
         $('options').querySelector('p').textContent='이 브라우저에서는 2D 지도를 사용할 수 있어요.';
-        enableCanvasLocation(controller);
+        if (canLocate) enableCanvasLocation(controller);
       }
       if (linked) focusPlace({center:linked,title:'공유받은 위치',kind:'공유 장소'});
       if (!$('results').hidden) refresh();
@@ -58,7 +60,7 @@ function start(lib,build=createMap) {
   });
   const {map}=controller;
   const field=controller.field || attachFieldView(map,{overviewCamera:controller.camera,onChange:controller.setFieldEnabled});
-  if (!canvas) mountUserLocation(map,lib,$('user-location'),{isField:field.isActive,trigger:$('locate-me')});
+  if (!canvas && canLocate) mountUserLocation(map,lib,$('user-location'),{isField:field.isActive,trigger:$('locate-me')});
   const query=$('query');
   function close() {
     clearTimeout(debounce);
@@ -96,7 +98,7 @@ function start(lib,build=createMap) {
     $('raw').textContent=selection ? JSON.stringify(selection.feature,null,2) : '';
     updateSave();
     $('detail').hidden=false;
-    if (!selection || selection.kind==='place') {
+    if (canvas || !selection || selection.kind==='place') {
       if (canvas && !marker) {
         const pin=document.createElement('span');
         pin.className='canvas-pin';
@@ -125,11 +127,19 @@ function start(lib,build=createMap) {
   }
   function refresh() {
     const savedOnly=mode==='saved';
-    const term=query.value.trim();
-    const items=savedOnly?bookmarks:ready?nearby(map,term,category):[];
+    const term=mode==='coordinates'?'':query.value.trim();
+    const items=savedOnly?bookmarks.map(item=>({...item,metres:metresFrom(map.getCenter(),item.center)})):
+      ready?nearby(map,term,category):[];
     $('results-title').textContent=savedOnly?'저장한 장소':(category?'주변 '+category:term?'검색 결과':'지도 중심에서 가까운 곳');
     const list=$('items');
     list.replaceChildren();
+    if (mode==='coordinates' && !term) {
+      $('results-title').textContent='좌표로 이동';
+      const note=document.createElement('p');
+      note.textContent='이 사이트에서는 자동 위치 확인이 제한돼요. 위도, 경도 순으로 입력하세요. 예시 35.1796, 129.0756';
+      list.append(note);
+      return;
+    }
     if (!items.length) {
       const note=document.createElement('p');
       note.textContent=savedOnly?'지도에서 장소를 누른 뒤 저장해 보세요.':
@@ -140,7 +150,8 @@ function start(lib,build=createMap) {
       const row=document.createElement('button');
       row.innerHTML='<svg aria-hidden="true"><use href="#pin"/></svg><span></span><small></small>';
       row.querySelector('span').textContent=item.title;
-      row.querySelector('small').textContent=item.kind+(item.metres!=null?' · '+distance(item.metres):'');
+      const meta=item.title===item.kind?'':item.kind;
+      row.querySelector('small').textContent=[meta,item.metres!=null?distance(item.metres):''].filter(Boolean).join(' · ');
       row.onclick=()=>{query.value=''; focusPlace(item);};
       list.append(row);
     }
@@ -170,7 +181,7 @@ function start(lib,build=createMap) {
     if (!current) return;
     const rest=bookmarks.filter(item=>keyOf(item)!==keyOf(current));
     const adding=rest.length===bookmarks.length;
-    if (adding) rest.unshift(current);
+    if (adding) rest.unshift({title:current.title,kind:current.kind,center:current.center});
     if (!store(savedKey,rest)) return;
     bookmarks=rest;
     updateSave();
@@ -228,7 +239,16 @@ function start(lib,build=createMap) {
   listen('zoom-in',controller.zoomIn);
   listen('zoom-out',controller.zoomOut);
   listen('north',field.resetBearing);
-  listen('locate-me',close);
+  if (canLocate) listen('locate-me',close);
+  else {
+    $('locate-me').title='좌표로 이동';
+    $('locate-me').setAttribute('aria-label','좌표로 이동');
+    listen('locate-me',()=>{
+      query.value='';
+      query.focus();
+      search('coordinates');
+    });
+  }
   listen('home',()=>{close();query.value='';setFlat();controller.reset();});
   listen('flat',()=>{close();setFlat();});
   if (canvas) {
@@ -282,7 +302,7 @@ try {
     start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
   } catch (error) {
     console.info('Using 2D canvas',error.message);
-    const fallback=await import('./canvas-map.js?v=canvas-1');
+    const fallback=await import('./canvas-map.js?v=canvas-2');
     start(await fallback.loadCanvas(),fallback.createCanvasMap);
   }
 } catch (error) {

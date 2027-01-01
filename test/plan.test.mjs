@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {streetDesign, PLAN_IDS, PLAN_ZOOM} from '../web/field-roads.js';
-import {nearby,parsePoint} from '../web/places.js';
+import {nearby,parsePoint,metresFrom} from '../web/places.js';
 
 test('plan and street share OSM lane borders while plan widths are adjustable',()=>{
   const plan=streetDesign({plan:true});
@@ -22,7 +22,7 @@ test('plan and street share OSM lane borders while plan widths are adjustable',(
 
 test('nearby places sorted by map centre, duplicates collapsed and Korean categories supported',()=>{
   const poi=(name,x,subclass)=>({properties:{name,subclass},geometry:{type:'Point',coordinates:[x,35]}});
-  const map={getCenter:()=>({lng:129,lat:35,distanceTo:([x])=>Math.abs(x-129)}),
+  const map={getCenter:()=>({lng:129,lat:35}),
     querySourceFeatures:(_,opts)=>opts.sourceLayer==='poi'?[poi('가',130,'cafe'),poi('가',130,'cafe'),
       poi('나',129,'cafe'),poi('다',129,'convenience')]:[]};
   assert.deepEqual(nearby(map,'','카페').map(p=>p.title),['나','가']);
@@ -30,4 +30,10 @@ test('nearby places sorted by map centre, duplicates collapsed and Korean catego
   assert.deepEqual(parsePoint('35.1796, 129.0756'),[129.0756,35.1796]);
   assert.equal(parsePoint('129, 35'),undefined);
   assert.equal(parsePoint('90, 999'),undefined);
+});
+
+test('reopening a bookmark uses the current centre in both map renderers',()=>{
+  const cafe=[129.07588,35.179202];
+  assert.equal(Math.round(metresFrom({lng:129.0756,lat:35.1796},cafe)),51);
+  assert.equal(metresFrom({lng:cafe[0],lat:cafe[1]},cafe),0);
 });

@@ -26,6 +26,14 @@ export function parsePoint(str) {
   if (validPoint([lng,lat])) return [lng,lat];
 }
 
+// Use the same geodesic distance for GL, Canvas and previously saved places.
+export function metresFrom({lng,lat},[x,y]) {
+  const rad=Math.PI/180;
+  const a=Math.sin((y-lat)*rad/2)**2+
+    Math.cos(lat*rad)*Math.cos(y*rad)*Math.sin((x-lng)*rad/2)**2;
+  return 12742017.6*Math.asin(Math.sqrt(Math.min(1,a)));
+}
+
 const normalize = str => str.toLowerCase().replace(/\s/g,'');
 function anchor(geometry, origin) {
   const {type,coordinates} = geometry;
@@ -58,7 +66,7 @@ export function nearby(map, term='', category='') {
       if (!title || (!normalize(title).includes(query) && !normalize(kind).includes(query))) continue;
       const center=anchor(f.geometry,origin);
       if (!validPoint(center)) continue;
-      const metres=origin.distanceTo(center);
+      const metres=metresFrom(origin,center);
       const key=kind+'|'+title+(sourceLayer==='poi'?'|'+center.map(v=>v.toFixed(5)).join():'');
       if (!matches.has(key) || matches.get(key).metres>metres) matches.set(key,{title,kind,center,metres});
     }
