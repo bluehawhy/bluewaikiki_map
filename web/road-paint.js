@@ -1,6 +1,17 @@
-import {laneGeometry} from './lane-geometry.js?v=lanes3';
+import {laneGeometry} from './lane-geometry.js?v=stable4';
 import {loadIndex,osmWayId} from './osm-lanes.js?v=lanes3';
 import {MARKS,PLAN_ZOOM,roadProfile} from './field-roads.js?v=lanes3';
+
+// Composite line widths interpolate within the overscaled tile zoom pair.
+// At steep pitch MapLibre otherwise assigns even adjacent streets different
+// pairs. Keep one camera zoom through a full z14 tile around the eye, then
+// reduce detail at the horizon to bound the number of distant tiles.
+export function streetTileZoom(zoom,distance) {
+  return distance<=2**-14 ? zoom : Math.min(zoom,-Math.log2(distance));
+}
+
+const anchors=new WeakMap();
+export const streetCrossings=map=>anchors.get(map)??[];
 
 // Retain the previous geometry while new tiles arrive. Zoom and rotation do
 // not change paint positions. Coalesce updates instead of queuing every pinch.
@@ -31,25 +42,29 @@ function coverage({lng,lat},container,zoom) {
 
 export function preparePaint(read,apply) {
   let timer,worker,pending,busy=false,stopped=false,index,ready=false,last;
+  let lastScale,previous;
   const finish=result=>{
     busy=false;
     if(stopped)return;
     if(pending) run();
-    else apply(result);
+    else {previous=result.fit;apply(result);}
   };
   function run() {
     const job=pending;
     pending=null;
+    if(lastScale!==job.scale)previous=undefined;
+    lastScale=job.scale;
+    job.previous=previous;
     busy=true;
     if(worker) {
       worker.onmessage=e=>finish(e.data);
       worker.onerror=()=>{
         worker.terminate();
         worker=null;
-        if(!stopped)finish(laneGeometry(job.features,job.scale));
+        if(!stopped)finish(laneGeometry(job.features,job.scale,job.previous));
       };
       worker.postMessage(job);
-    } else finish(laneGeometry(job.features,job.scale));
+    } else finish(laneGeometry(job.features,job.scale,job.previous));
   }
   function update(){
     timer=undefined;
@@ -78,12 +93,12 @@ export function preparePaint(read,apply) {
   function queue(){
     if(!stopped && !timer)timer=setTimeout(update,95);
   }
-  try {worker=new Worker(new URL('./lane-worker.js?v=lanes3',import.meta.url),{type:'module'});}
+  try {worker=new Worker(new URL('./lane-worker.js?v=stable4',import.meta.url),{type:'module'});}
   catch { /* Fall back to the same geometry on the UI thread. */ }
   loadIndex().then(data=>{
     index=data;ready=true;queue();
   });
-  return {queue,reset(){last=null;queue();},destroy(){
+  return {queue,reset(){last=null;previous=undefined;queue();},destroy(){
     stopped=true;clearTimeout(timer);worker?.terminate();
   }};
 }
@@ -95,8 +110,8 @@ export function attachPaint(map,getScale) {
     return {center:map.getCenter(),container:map.getContainer(),zoom:map.getZoom(),
       features:map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'}),scale:getScale()};
   },publish);
-  function publish({data,fit}){
-    if(map.isMoving()){deferred={data,fit};return;}
+  function publish({data,fit,crossings}){
+    if(map.isMoving()){deferred={data,fit,crossings};return;}
     if(!source || source!==map.getSource(MARKS))return;
     const target=id=>({source:'openmaptiles',sourceLayer:'transportation',id});
     for(const [id,value] of fit) {
@@ -108,6 +123,7 @@ export function attachPaint(map,getScale) {
       map.removeFeatureState(target(id),'bwDrawLanes');
     }
     previous=fit;
+    anchors.set(map,crossings);
     source.setData(data);
   }
   function idle(){
@@ -123,6 +139,9 @@ export function attachPaint(map,getScale) {
   map.on('moveend',idle);
   map.on('load',prepare.queue);
   return {install(){
+    const tiles=map.getSource('openmaptiles');
+    if(tiles?.type==='vector')tiles.calculateTileZoom=streetTileZoom;
+    anchors.delete(map);
     if(!map.getSource(MARKS))map.addSource(MARKS,{type:'geojson',maxzoom:18,
       tolerance:0,buffer:8,data:{type:'FeatureCollection',features:[]}});
     source=map.getSource(MARKS);
@@ -130,6 +149,7 @@ export function attachPaint(map,getScale) {
     prepare.reset();
   },queue:prepare.queue,destroy(){
     map.off('sourcedata',tiles);map.off('moveend',idle);map.off('load',prepare.queue);
+    anchors.delete(map);
     prepare.destroy();
   }};
 }

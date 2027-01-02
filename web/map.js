@@ -1,7 +1,7 @@
 import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
 import {attachFeatureInspector} from './feature-inspector.js?v=blocks2';
-import {attachPaint} from './road-paint.js?v=lanes3';
+import {attachPaint} from './road-paint.js?v=stable4';
 import {markDesign,streetDesign, FLAT_STREET_LAYERS} from './field-roads.js?v=lanes3';
 import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=level1';
 export const INITIAL_VIEW = Object.freeze({

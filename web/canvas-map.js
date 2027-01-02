@@ -1,11 +1,11 @@
 // A 2D renderer for devices that cannot create a WebGL 2 context.
 // It requests the same OpenFreeMap tiles and domestic lane data as the GL map.
-import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=lanes3';
-import {preparePaint} from './road-paint.js?v=lanes3';
+import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=stable4';
+import {preparePaint} from './road-paint.js?v=stable4';
 import {roadProfile} from './field-roads.js?v=lanes3';
 import {osmWayId, loadIndex} from './osm-lanes.js?v=lanes3';
 import {labelOf,categoryOf} from './places.js?v=map-0102c';
-import {stepToward} from './field-view.js?v=lanes3';
+import {stepToward} from './field-view.js?v=stable4';
 
 export async function loadCanvas() {
   const base='https://cdn.jsdelivr.net/npm/ol@10.6.1/';

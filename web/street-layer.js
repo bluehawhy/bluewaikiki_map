@@ -1,8 +1,9 @@
+import {streetCrossings} from './road-paint.js?v=stable4';
 import {streetBlocks} from './road-visibility.js?v=lanes3';
 import {atlas} from './drive/atlas.js';
 import {streetModels} from './drive/world.js?v=street-1231b';
 import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231b';
-import {mercator,metre,streetScene} from './street-scene.js?v=lanes3';
+import {mercator,metre,streetScene} from './street-scene.js?v=stable4';
 import {enrichedRoads} from './osm-lanes.js?v=lanes3';
 
 const vertex = `#version 300 es
@@ -201,7 +202,7 @@ export function attachStreetLayer(map) {
     const buildings=blocks?.blocks??map.querySourceFeatures('openmaptiles',{sourceLayer:'building'});
     const roads=enrichedRoads(map);
     if(!roads.length && !buildings.length && !map.isSourceLoaded('openmaptiles'))return;
-    scene=streetScene(map.getCenter(),roads,buildings);
+    scene=streetScene(map.getCenter(),roads,buildings,streetCrossings(map));
     scene.blocks=blocks;
     map.triggerRepaint();
   }

@@ -21,7 +21,7 @@ function contains([x,z], ring) {
 
 // Static geometry and instance transforms use east/up/north in local metres.
 // No route, building footprint or street name is taken from the mock city.
-export function streetScene(center, roads, buildings) {
+export function streetScene(center, roads, buildings, anchors=[]) {
   const origin = mercator(center), unit = metre(center.lat);
   function local([lng,lat]) {
     const [x,y]=mercator({lng,lat});
@@ -105,6 +105,24 @@ export function streetScene(center, roads, buildings) {
     const x=q[0]-s.x,z=q[1]-s.z,t=x*s.tx+z*s.tz;
     return t>-.5 && t<s.len+.5 && Math.abs(x*s.tz-z*s.tx)<s.profile.asphalt/2+.4;
   });
+  // Anchors and widths use the road paint's fixed Mercator metre. Changing
+  // the scene origin must only translate the mesh, including signal posts.
+  const k=metre(35)/unit;
+  for(const {point,tx,ty,width} of anchors) {
+    const q=local(point);
+    if(dist(q)>260)continue;
+    crossings.push(q);
+    const half=width/2;
+    const at=(t,r)=>[q[0]+k*(tx*t+ty*r),.05,q[1]+k*(ty*t-tx*r)];
+    const count=Math.floor((width-1)/.95);
+    for(let i=0;i<count;i++) {
+      const r=(i-(count-1)/2)*.95;
+      quad(at(-1.6,r-.24),at(-1.6,r+.24),at(1.6,r+.24),at(1.6,r-.24),
+        [0,1,0],ivory,4,.48,3.2);
+    }
+    const [x,,z]=at(-1.5,-half-.75);
+    if(!inBuilding([x,z]) && !inRoad([x,z]))add('signal',x,z,-tx,-ty);
+  }
   for(const s of segments.slice(0,650)) {
     const {x,z,tx,tz,len,major,one,profile,seed}=s;
     const half=profile.asphalt/2, lanes=profile.lanes, lane=Math.min(major?3.6:3.1,(profile.asphalt-.8)/lanes);
@@ -113,26 +131,7 @@ export function streetScene(center, roads, buildings) {
       Math.abs(tx*other.tz-tz*other.tx)>.4).reduce((w,o)=>Math.max(w,o.profile.asphalt/2),0);
     const start=junction(s.start), end=junction(s.end);
     const from=Math.max(0,-x*tx-z*tz-280),to=Math.min(len,-x*tx-z*tz+280);
-    function strip(a,b,l,r,h,color,kind=4) {
-      if(b<=a)return;
-      const pos=(t,w)=>{const [u,v]=point(t,w);return [u,h,v];};
-      quad(pos(a,l),pos(a,r),pos(b,r),pos(b,l),[0,1,0],color,kind,r-l,b-a);
-    }
-    // MapLibre owns the continuous road surface and lane lines. Drawing
-    // independent quads per segment leaves triangles and seams on bends.
     if(s.distance>195 || profile.sidewalk<1 || len<6)continue;
-    if(major && half>=4 && len>15 && crossings.length<10){
-      for(const side of [-1,1]){
-        const margin=side===1?end:start;
-        if(crossings.length>=10 || margin<2 || margin+6>len)continue;
-        const t=side===1?len-margin-2.5:margin+2.5, q=point(t,0);
-        if(occupied(crossings,q,16))continue;
-        crossings.push(q);
-        for(let u=-half+.6;u<half-.6;u+=.95)strip(t-1.6,t+1.6,u,u+.48,.05,ivory);
-        const post=point(t+side*1.5,side*(half+.55));
-        if(!inBuilding(post))add('signal',...post,tx*side,tz*side);
-      }
-    }
     const a=Math.max(from,start+4), b=Math.min(to,len-end-4);
     if(major && len>26 && boards.length<5) {
       const side=one||1, q=point((a+b)/2,side*(half+.68));

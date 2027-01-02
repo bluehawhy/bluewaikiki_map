@@ -2,7 +2,7 @@ import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
 import {attachCutaway,BLOCKS,GLASS} from './road-visibility.js?v=lanes3';
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachStreetLayer} from './street-layer.js?v=lanes3';
+import {attachStreetLayer} from './street-layer.js?v=stable4';
 import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=level1';
 import {attachSurfaceLight} from './field-light.js?v=blocks2';
 import {attachCurbReflections} from './field-curb-reflection.js?v=lanes3';

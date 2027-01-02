@@ -3,7 +3,10 @@
 import {roadProfile} from './field-roads.js?v=lanes3';
 
 const R=6378137*Math.cos(35*Math.PI/180), rad=Math.PI/180;
-const xy=([lon,lat])=>[R*lon*rad,R*Math.asinh(Math.tan(lat*rad))];
+// Neighbouring MVT buffers can decode the same vertex a few nanometres
+// apart. Snap before comparing lengths or selecting a duplicate approach.
+const mm=v=>Math.round(v*1000)/1000;
+const xy=([lon,lat])=>[mm(R*lon*rad),mm(R*Math.asinh(Math.tan(lat*rad)))];
 const lonlat=([x,y])=>[x/R/rad,Math.atan(Math.sinh(y/R))/rad];
 const major=new Set(['motorway','trunk','primary','secondary','tertiary']);
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -129,6 +132,57 @@ function cut(a,b) {
   r.cuts.push([a.start+lo-margin,a.start+hi+margin]);
 }
 
+// Use the same fitted geometry as the lane paint. Group approaches by
+// world-space vertex, never by their distance from the current camera.
+function crossingAnchors(roads) {
+  const nodes=new Map(),candidates=[];
+  function arm(road,x,y,tx,ty,len,start,sign) {
+    const key=Math.round(x*10)+','+Math.round(y*10);
+    if(!nodes.has(key))nodes.set(key,[]);
+    nodes.get(key).push({road,x,y,tx,ty,len,start,sign});
+  }
+  for(const road of roads) {
+    if(road.level || road.ramp || road.p.class==='motorway')continue;
+    for(const {x,y,u,v,tx,ty,len,start} of road.segments) {
+      arm(road,x,y,tx,ty,len,start,1);
+      arm(road,u,v,-tx,-ty,len,start+len,-1);
+    }
+  }
+  for(const arms of nodes.values()) {
+    if(arms.length<3)continue;
+    const used=[];
+    arms.sort((a,b)=>b.road.width-a.road.width || b.len-a.len || a.tx-b.tx || a.ty-b.ty);
+    for(const {road,x,y,tx,ty,len,start,sign} of arms) {
+      if(!road.arterial || road.width<8 || used.some(a=>a.tx*tx+a.ty*ty>.98))continue;
+      let margin=0;
+      for(const other of arms) {
+        const sin=Math.abs(tx*other.ty-ty*other.tx);
+        if(sin<.45)continue;
+        const cos=Math.abs(tx*other.tx+ty*other.ty);
+        margin=Math.max(margin,(other.road.width+road.width*cos)/(2*sin));
+      }
+      // Place the whole stripe beyond the intersecting pavement. Short
+      // connector pieces between carriageways cannot host a crossing.
+      const t=margin+2.5;
+      if(!margin || t+3.5>len)continue;
+      used.push({tx,ty});
+      candidates.push({x:x+t*tx,y:y+t*ty,tx,ty,road,at:start+sign*t});
+    }
+  }
+  // A divided junction can yield two candidates at the same site. Resolve
+  // conflicts by width and world coordinates, independent of tile order.
+  candidates.sort((a,b)=>b.road.width-a.road.width || a.x-b.x || a.y-b.y);
+  const accepted=[],result=[];
+  for(const c of candidates) {
+    const {x,y,tx,ty,road,at}=c;
+    if(accepted.some(p=>(x-p.x)**2+(y-p.y)**2<36))continue;
+    accepted.push(c);
+    road.cuts.push([at-2.1,at+2.1]);
+    result.push({point:lonlat([x,y]),tx,ty,width:road.width});
+  }
+  return result;
+}
+
 function clearRuns(road) {
   const runs=[];
   let pos=0;
@@ -178,8 +232,11 @@ function paint(road,scale,output) {
   for(let i=1;i<lanes;i++)stripe((i-lanes/2)*step,!road.one && i===middle?'center':'divider');
 }
 
-export function laneGeometry(features,scale=1) {
+export function laneGeometry(features,scale=1,previous) {
   const roads=linesOf(features,scale),pairs=neighbours(roads),limits=new Map(),fit=new Map();
+  // Keep the limit of a continuously visible way when its opposite
+  // carriageway drops out of the loaded tiles. Never carry it across scales.
+  if(previous)for(const [id,value] of previous)limits.set(id,value.width);
   for(const [a,b] of pairs)fitPair(a,b,limits);
   for(const r of roads)if(limits.has(r.id) && limits.get(r.id)<r.width) {
     r.width=limits.get(r.id);
@@ -187,9 +244,10 @@ export function laneGeometry(features,scale=1) {
     fit.set(r.id,{width:r.width,lanes:r.lanes});
   }
   for(const [a,b] of pairs){cut(a,b);cut(b,a);}
+  const crossings=crossingAnchors(roads);
   const lines={edge:[],center:[],divider:[]};
   for(const r of roads)paint(r,scale,lines);
   const data={type:'FeatureCollection',features:Object.entries(lines).filter(([,paths])=>paths.length)
     .map(([kind,coordinates])=>({type:'Feature',properties:{kind},geometry:{type:'MultiLineString',coordinates}}))};
-  return {data,fit};
+  return {data,fit,crossings};
 }
