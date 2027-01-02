@@ -1,16 +1,16 @@
 import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
-import {attachCutaway,BLOCKS,GLASS} from './road-visibility.js?v=blocks2';
+import {attachCutaway,BLOCKS,GLASS} from './road-visibility.js?v=lanes3';
 // Shared low-angle map view. Uses the existing vector tiles; no street photos
 // or geolocation permission, and no requests to a new tile provider.
-import {attachStreetLayer} from './street-layer.js?v=blocks2';
+import {attachStreetLayer} from './street-layer.js?v=lanes3';
 import {createDriveCamera, OVERVIEW_ZOOM, STREET_ZOOM} from './drive-camera.js?v=level1';
 import {attachSurfaceLight} from './field-light.js?v=blocks2';
-import {attachCurbReflections} from './field-curb-reflection.js?v=20261219-curb';
-import {attachFacades} from './field-facades.js?v=blocks2';
-import {FLAT_STREET_LAYERS, PLAN_IDS, PLAN_ZOOM, STREET, showFieldRoads} from './field-roads.js?v=map-0102';
-import {attachStreetscape, streetCamera} from './field-streetscape.js?v=blocks2';
+import {attachCurbReflections} from './field-curb-reflection.js?v=lanes3';
+import {attachFacades} from './field-facades.js?v=lanes3';
+import {FLAT_STREET_LAYERS, PLAN_IDS, PLAN_ZOOM, PLAN_COLORS, FIRST_MARK, STREET, showFieldRoads} from './field-roads.js?v=lanes3';
+import {attachStreetscape, streetCamera} from './field-streetscape.js?v=lanes3';
 
-import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=20261217f';
+import {attachOsmLanes, enrichedRoads} from './osm-lanes.js?v=lanes3';
 
 export const FIELD = Object.freeze({enterZoom: OVERVIEW_ZOOM, exitZoom: 16.7, streetZoom: STREET_ZOOM, stepMetres: 35});
 export const FIELD_BUILDINGS = 'bw-field-buildings';
@@ -80,14 +80,17 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   const streetscape = attachStreetscape(map);
   const city = attachStreetLayer(map);
   const laneIndex = attachOsmLanes(map);
-  const light = attachSurfaceLight(map, {onAvailability: enabled => onLight(enabled,active),sourceLayers:['water',STREET.asphalt],beforeLane:STREET.edge});
+  const light = attachSurfaceLight(map, {onAvailability: enabled => onLight(enabled,active),sourceLayers:['water',STREET.asphalt],beforeLane:FIRST_MARK});
   function renderTimeOfDay() {
     if (!active) return;
     for (const [i,[id,property,day]] of GROUND.entries()) if(map.getLayer(id))
       map.setPaintProperty(id,property,neon?NIGHT_GROUND[i]:day);
     if(map.getLayer(GLASS)) map.setPaintProperty(GLASS,'fill-extrusion-color',neon?'#394b66':'#87a7ba');
     if(map.getLayer(FIELD_BUILDINGS)) map.setPaintProperty(FIELD_BUILDINGS,'fill-extrusion-color',neon?NIGHT_BUILDING:DAY_BUILDING);
-    for(const [id,day,night] of STREET_MATERIALS) if(map.getLayer(id)) map.setPaintProperty(id,'line-color',neon?night:day);
+    for(const [id,day,night] of STREET_MATERIALS) if(map.getLayer(id)) {
+      const color=['interpolate',['linear'],['zoom'],FIELD.enterZoom,PLAN_COLORS[id],18.4,day];
+      map.setPaintProperty(id,'line-color',neon?night:color);
+    }
     try { map.setSky?.(neon?DARK_SKY:SKY); map.setLight?.(neon?DARK_LIGHT:LIGHT); } catch (error) {
       console.warn('Field view atmosphere unavailable:', error);
     }
@@ -129,7 +132,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
     light.setActive(false);
     curb.setEnabled(false);
     showFieldRoads(map,false);
-    laneIndex.setActive(map.getZoom() >= PLAN_ZOOM);
+    laneIndex.setActive(map.getZoom() >= PLAN_ZOOM-.5);
     streetscape.setActive(false);
     facades.setActive(false);
     if (map.getLayer(FIELD_BUILDINGS)) map.setLayoutProperty(FIELD_BUILDINGS, 'visibility', 'none');
@@ -206,7 +209,7 @@ export function attachFieldView(map, {overviewCamera, onChange = () => {}, onLig
   }
   function finishZoom() {
     syncDetail();
-    if (ready && !active) laneIndex.setActive(map.getZoom() >= PLAN_ZOOM);
+    if (ready && !active) laneIndex.setActive(map.getZoom() >= PLAN_ZOOM-.5);
     // Align once at the end of the approach, never fight a pan or a turn.
     if (active && view.align && !view.aligned && map.getZoom() >= FIELD.streetZoom-.01) {
       view.aligned = true;

@@ -1,6 +1,6 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {roadProfile} from './field-roads.js?v=street-20261217f';
-import {enrichedRoads} from './osm-lanes.js?v=20261217f';
+import {roadProfile} from './field-roads.js?v=lanes3';
+import {enrichedRoads} from './osm-lanes.js?v=lanes3';
 
 const SRC='bw-street-furniture';
 const SHADE_SRC='bw-street-shades';
@@ -167,7 +167,7 @@ export function streetCamera(roads,center,bearing,maxDistance=55,lookAhead=0) {
       // Place the eye on the road, not a focal length behind the chosen
       // segment. Offset right of the centerline onto the first travel lane.
       const divided = profile.lanes > 1 && !['1','-1','yes','true'].includes(oneWay);
-      const laneWidth = boulevard ? 3.6 : 3.1;
+      const laneWidth = Math.min(boulevard ? 3.6 : 3.1,(profile.asphalt-.8)/profile.lanes);
       const right = divided ? (profile.lanes % 2 ? 1 : .5)*laneWidth :
         (profile.lanes % 2 ? 0 : .5)*laneWidth;
       const x = point[0] + tx * lookAhead + ty * right;
@@ -194,7 +194,7 @@ export function attachStreetscape(map) {
     if(stamp!==last) {source.setData(data);map.getSource(SHADE_SRC)?.setData(shadows);last=stamp;}
   }
   const queue=()=>{if(active && timer===undefined)timer=setTimeout(update,130);};
-  const tiles=e=>{if(e.sourceId==='openmaptiles')queue();};
+  const tiles=e=>{if(e.sourceId==='openmaptiles'||e.sourceId==='bw-road-paint')queue();};
   function setActive(value) {
     active=value;
     if (!map.querySourceFeatures || !map.addSource) return;

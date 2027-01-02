@@ -1,7 +1,8 @@
 import {extrusionLevels,visibleBuilding} from './building-height.js?v=level1';
 // Framework-independent MapLibre adapter. React/Vue can reuse createMap().
 import {attachFeatureInspector} from './feature-inspector.js?v=blocks2';
-import {streetDesign, FLAT_STREET_LAYERS, PLAN_ZOOM} from './field-roads.js?v=map-0102';
+import {attachPaint} from './road-paint.js?v=lanes3';
+import {markDesign,streetDesign, FLAT_STREET_LAYERS} from './field-roads.js?v=lanes3';
 import {createDriveCamera, MAX_PITCH} from './drive-camera.js?v=level1';
 export const INITIAL_VIEW = Object.freeze({
   center: [129.0756, 35.1796], // Bus Timer's Busan/Yeonje-gu anchor
@@ -36,14 +37,6 @@ export const DEFAULT_ROAD_STYLE_WIDTHS = Object.freeze({road: 2, center: 1.5});
 const ROAD_SURFACE_IDS = Object.freeze([
   'major-roads', 'major-roads-border', 'local-roads', 'local-roads-border',
 ]);
-const ROAD_CENTER_ID = 'road-lane-center-two-way';
-const ROAD_SEPARATOR_IDS = Object.freeze([
-  'road-lane-two-way-plus-1', 'road-lane-two-way-minus-1',
-  'road-lane-two-way-plus-2', 'road-lane-two-way-minus-2',
-  'road-lane-one-way-four-lanes',
-  'road-lane-one-way-six-lanes-plus', 'road-lane-one-way-six-lanes-minus',
-]);
-
 export function normalizeRoadStyleWidths(values = {}) {
   function valueOrDefault(value, fallback, min, max) {
     if (value === undefined || value === null || value === '') return fallback;
@@ -118,6 +111,7 @@ export function createMap({
   map.addControl(new lib.ScaleControl({maxWidth:80,unit:'metric'}), 'bottom-left');
   map.touchZoomRotate.enableRotation();
   const camera = createDriveCamera(map);
+  const paint=attachPaint(map,()=>roadStyleWidths.road/DEFAULT_ROAD_STYLE_WIDTHS.road);
   const inspector = attachFeatureInspector(map, {
     onSelect: onFeatureSelect,
     onClear: onFeatureClear,
@@ -167,14 +161,18 @@ export function createMap({
   }
 
   function setRoadPaintOnMap() {
-    const plan = streetDesign({plan:true, roadScale:roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road,
-      centerScale:roadStyleWidths.center / DEFAULT_ROAD_STYLE_WIDTHS.center});
+    const plan = streetDesign({plan:true,prepared:true, roadScale:roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road});
     for (const layer of plan) {
       if (!map.getLayer(layer.id)) map.addLayer(layer, 'pedestrian-paths');
-      else for (const property of ['line-width','line-offset','line-gap-width']) {
-        if (layer.paint[property] !== undefined) map.setPaintProperty(layer.id, property, layer.paint[property]);
-      }
+      else map.setPaintProperty(layer.id,'line-width',layer.paint['line-width']);
+      const id=layer.id.replace('bw-plan-','bw-street-');
+      if(map.getLayer(id))map.setPaintProperty(id,'line-width',layer.paint['line-width']);
     }
+    for(const layer of markDesign(roadStyleWidths.center/DEFAULT_ROAD_STYLE_WIDTHS.center)) {
+      if(!map.getLayer(layer.id))map.addLayer(layer,'pedestrian-paths');
+      else map.setPaintProperty(layer.id,'line-width',layer.paint['line-width']);
+    }
+    paint.queue();
     function apply(id, property, factor) {
       // Restore the original style on a reset as well as updating custom widths.
       if (!map.getLayer(id)) return;
@@ -187,28 +185,21 @@ export function createMap({
     for (const id of ROAD_SURFACE_IDS) {
       apply(id, 'line-width', roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road);
     }
-    for (const id of ROAD_SEPARATOR_IDS) {
-      // Move dashed separators with the asphalt width, keeping them aligned
-      // with the virtual lane boundaries without changing their stroke width.
-      apply(id, 'line-offset', roadStyleWidths.road / DEFAULT_ROAD_STYLE_WIDTHS.road);
-    }
-    apply(ROAD_CENTER_ID, 'line-width',
-      roadStyleWidths.center / DEFAULT_ROAD_STYLE_WIDTHS.center);
   }
 
   function initializeRoadPaint() {
     originalRoadPaint = new Map();
+    paint.install();
     for (const layer of map.getStyle().layers) {
-      if (FLAT_STREET_LAYERS.includes(layer.id)) map.setLayerZoomRange(layer.id, layer.minzoom ?? 0, PLAN_ZOOM);
-    }
-    for (const [id, property] of [
-      ...ROAD_SURFACE_IDS.map(id => [id, 'line-width']),
-      ...ROAD_SEPARATOR_IDS.map(id => [id, 'line-offset']),
-      [ROAD_CENTER_ID, 'line-width'],
-    ]) {
-      if (map.getLayer(id)) {
-        originalRoadPaint.set(id + ':' + property, map.getPaintProperty(id, property));
+      if (!FLAT_STREET_LAYERS.includes(layer.id))continue;
+      if(layer.id.startsWith('road-lane-'))map.setLayoutProperty(layer.id,'visibility','none');
+      else {
+        map.setLayerZoomRange(layer.id,layer.minzoom??0,16);
+        map.setPaintProperty(layer.id,'line-opacity',['interpolate',['linear'],['zoom'],15,1,16,0]);
       }
+    }
+    for (const id of ROAD_SURFACE_IDS) {
+      if (map.getLayer(id))originalRoadPaint.set(id+':line-width',map.getPaintProperty(id,'line-width'));
     }
     try {
       setRoadPaintOnMap();
@@ -264,6 +255,7 @@ export function createMap({
     resize: () => map.resize(),
     destroy: () => {
       camera.exit();
+      paint.destroy();
       inspector.destroy();
       map.remove();
     },

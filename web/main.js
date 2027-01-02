@@ -1,8 +1,8 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=blocks2';
-import {FIELD, attachFieldView} from './field-view.js?v=blocks2';
+import {createMap, DEFAULT_ROAD_STYLE_WIDTHS} from './map.js?v=lanes3';
+import {FIELD, attachFieldView} from './field-view.js?v=lanes3';
 import {mountUserLocation, locationPolicyAllows, singleLocation} from './user-location.js?v=20261217h';
-import {roadProfile} from './field-roads.js?v=map-0102';
+import {roadProfile} from './field-roads.js?v=lanes3';
 import {labelOf, categoryOf, validPoint, parsePoint, nearby, metresFrom} from './places.js?v=map-0102c';
 
 const $ = id => document.getElementById(id);
@@ -310,7 +310,7 @@ try {
     start(await import('https://unpkg.com/maplibre-gl@6.17.0/dist/maplibre-gl.mjs'));
   } catch (error) {
     console.info('Using 2D canvas',error.message);
-    const fallback=await import('./canvas-map.js?v=blocks2');
+    const fallback=await import('./canvas-map.js?v=lanes3');
     start(await fallback.loadCanvas(),fallback.createCanvasMap);
   }
 } catch (error) {

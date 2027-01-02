@@ -1,5 +1,5 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {roadProfile} from './field-roads.js?v=map-0102';
+import {roadProfile} from './field-roads.js?v=lanes3';
 
 // Map tiles group hundreds of equal-height buildings into a single feature.
 // Split them before applying visibility so only the obstructing footprint fades.

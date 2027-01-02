@@ -1,9 +1,9 @@
-import {streetBlocks} from './road-visibility.js?v=blocks2';
+import {streetBlocks} from './road-visibility.js?v=lanes3';
 import {atlas} from './drive/atlas.js';
 import {streetModels} from './drive/world.js?v=street-1231b';
 import {screenVertex,streetSky,streetFragment} from './drive/shaders.js?v=street-1231b';
-import {mercator,metre,streetScene} from './street-scene.js?v=blocks2';
-import {enrichedRoads} from './osm-lanes.js?v=20261217f';
+import {mercator,metre,streetScene} from './street-scene.js?v=lanes3';
+import {enrichedRoads} from './osm-lanes.js?v=lanes3';
 
 const vertex = `#version 300 es
 precision highp float;
@@ -208,7 +208,7 @@ export function attachStreetLayer(map) {
   function schedule(){
     if(active && timer===undefined && !failed)timer=setTimeout(refresh,160);
   }
-  const onData=e=>{if((e.sourceId==='openmaptiles' || e.sourceId==='bw-street-blocks' && scene?.blocks!==streetBlocks(map)) && e.sourceDataType==='content')schedule();};
+  const onData=e=>{if((e.sourceId==='openmaptiles' || e.sourceId==='bw-road-paint' || e.sourceId==='bw-street-blocks' && scene?.blocks!==streetBlocks(map)) && e.sourceDataType==='content')schedule();};
   const layer={
     id,type:'custom',renderingMode:'3d',
     render(gl,frame){

@@ -1,5 +1,5 @@
-import {roadProfile} from './field-roads.js?v=street-20261217f';
-import {enrichedRoads} from './osm-lanes.js?v=20261217f';
+import {roadProfile} from './field-roads.js?v=lanes3';
+import {enrichedRoads} from './osm-lanes.js?v=lanes3';
 
 export const NIGHT_SIGN_COLORS=['#19dafd','#ff448d','#ffb33f','#28f9d1','#ff584f'];
 const M=111195, SRC='bw-curb-reflection-source', LAYER='bw-curb-reflection';

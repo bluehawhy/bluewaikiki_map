@@ -12,6 +12,10 @@ const ramp=['any',['==',['to-number',['get','ramp'],0],1],['in',['to-string',['g
 const reported=['to-number',['coalesce',['feature-state','bwLanes'],['get','lanes'],0],0];
 const recordedForward=['to-number',['feature-state','bwForward'],0];
 const major=inClasses(MAJOR);
+export const PLAN_COLORS={
+  [STREET.sidewalk]:'#c8d1d6',[STREET.curb]:'#fafbf9',
+  [STREET.asphalt]:['case',major,'#596878','#82909d'],
+};
 const lanes=['case', ['>', reported,0],['max',1,['min',16,['round',reported]]],ramp,1,
   inClasses(['motorway','trunk','primary']),['case',oneway,3,6],
   inClasses(['secondary','tertiary']),['case',oneway,2,4],
@@ -36,10 +40,28 @@ const divisions=Array.from({length:15},(_,k)=>k+1);
 const dashId=n=>'bw-street-divider-'+n;
 const ids=[...Object.values(STREET),...divisions.map(dashId)];
 
-export const PLAN_ZOOM = 16;
+export const PLAN_ZOOM = 15;
+export const MARKS='bw-road-paint';
+export const FIRST_MARK='bw-mark-edge';
+
+// A single mark layer set remains visible through the entire plan/street
+// transition. Only thickness and opacity depend on fractional camera zoom.
+export function markDesign(centerScale) {
+  return ['edge','center','divider'].map(kind=>{
+    const center=kind==='center',k=center?centerScale:1;
+    return {id:'bw-mark-'+kind,source:MARKS,type:'line',minzoom:PLAN_ZOOM,
+      filter:['==',['get','kind'],kind],
+      layout:{'line-join':'round','line-cap':'butt'},
+      paint:{'line-color':center?'#ffca46':'#f7fafc',
+        'line-opacity':['interpolate',['linear'],['zoom'],15,0,16,center?.82:.52,17.5,center?1:.92],
+        'line-width':['interpolate',['exponential',2],['zoom'],15,.32*k,
+          16,(center?.86:.52)*k,17,(center?1.03:.72)*k,18,(center?1.18:.87)*k,
+          19,(center?1.55:1.25)*k,20,(center?2.95:2.5)*k]}};
+  });
+}
 export const PLAN_IDS = ids.map(id=>id.replace('bw-street-', 'bw-plan-'));
 
-export function streetDesign({plan=false, roadScale=1, centerScale=1}={}) {
+export function streetDesign({plan=false, roadScale=1, centerScale=1, prepared=false}={}) {
   // Both renderers share the same lane positions. In plan view keep
   // paint legible on small screens even when 15 cm is under one pixel.
   const span = metres => metricStroke(roadScale === 1 ? metres : ['*', roadScale, metres]);
@@ -55,16 +77,26 @@ export function streetDesign({plan=false, roadScale=1, centerScale=1}={}) {
     filter:condition?['all',roadFilter,condition]:roadFilter,minzoom:plan?PLAN_ZOOM:16.5,
     layout:{visibility:plan?'visible':'none','line-cap':round?'round':'butt','line-join':'round'},paint,
   });
-  const width=(amt,col)=>({'line-width':span(amt),'line-color':col});
+  const pavement=prepared?['coalesce',['feature-state','bwFit'],['*',roadScale,roadWidth]]:roadWidth;
+  const metres=value=>['interpolate',['exponential',2],['zoom'],
+    15,['*',pxPerMetre16/2,value],22,['*',pxPerMetre16*64,value]];
+  const width=(extra,col)=>({
+    'line-width':prepared?metres(['+',pavement,['*',roadScale,extra]]):span(['+',pavement,extra]),
+    'line-color':col,
+    ...(plan && prepared?{'line-opacity':['interpolate',['linear'],['zoom'],15,0,15.9,1]}:{}),
+  });
   const centerIndex=['case',['all',['>',recordedForward,0],['<',recordedForward,lanes]],['-',lanes,recordedForward],['ceil',['/',lanes,2]]];
   const centerWidth=['match',cls,'motorway',.22,'trunk',.20,.18];
   const painted = plan ? ['any',major,['>=',reported,2]] : major;
   const markings = ['all',['!',ramp],['!',oneway]];
-  return [
-    line(STREET.sidewalk,width(['+',roadWidth,['*',2,sidewalkExtra]],plan?'#c8d1d6':'#acada5'),null,true),
-    line(STREET.curb,width(['+',roadWidth,.48],plan?'#fafbf9':'#d0d0c4'),null,true),
-    line(STREET.asphalt,width(roadWidth,plan?['case',major,'#596878','#82909d']:
+  const surfaces=[
+    line(STREET.sidewalk,width(['*',2,sidewalkExtra],plan?PLAN_COLORS[STREET.sidewalk]:'#acada5'),null,true),
+    line(STREET.curb,width(.48,plan?PLAN_COLORS[STREET.curb]:'#d0d0c4'),null,true),
+    line(STREET.asphalt,width(0,plan?PLAN_COLORS[STREET.asphalt]:
       ['match',cls,'service','#585e61','minor','#4a5055','residential','#4c5359','#343b43']),null,true),
+  ];
+  if(prepared)return surfaces;
+  return [...surfaces,
     line(STREET.edge,{'line-width':stroke(.16,.55),'line-color':'#f6f7f4',
       'line-gap-width':span(['-',roadWidth,.76]),'line-opacity':.90},['all',major,['!',ramp]]),
     line(STREET.center,{'line-width':stroke(centerWidth,1.2,centerScale),'line-color':'#ffcb48',
@@ -89,7 +121,7 @@ export function roadProfile(props={}) {
   const measured=Number(props.lanes);
   const count=measured>0?Math.max(1,Math.min(16,Math.round(measured))):link?1:
     ['motorway','trunk','primary'].includes(type)?(one?3:6):multi?(one?2:4):(one?1:2);
-  return {lanes:count,asphalt:count*(multi?3.60:type==='service'?2.65:3.10)+(multi?2.80:1.20),
+  return {lanes:count,asphalt:props.bwWidth??count*(multi?3.60:type==='service'?2.65:3.10)+(multi?2.80:1.20),
     sidewalk:link?0:type==='motorway'?.55:multi?3.1:type==='service'?.65:1.55};
 }
 
@@ -97,7 +129,11 @@ export function showFieldRoads(map,active) {
   if (active && !map.getLayer(STREET.asphalt)) {
     if (!map.getStyle || !map.getSource('openmaptiles')) return false;
     const before=map.getLayer('road-lane-center-two-way')?'road-lane-center-two-way':undefined;
-    for(const layer of streetDesign()) if (!map.getLayer(layer.id)) map.addLayer(layer,before);
+    const prepared=!!map.getSource(MARKS) && !!map.getLayer(FIRST_MARK);
+    for(const layer of streetDesign({prepared})) if (!map.getLayer(layer.id)) {
+      if(prepared)layer.paint['line-width']=map.getPaintProperty(layer.id.replace('bw-street-','bw-plan-'),'line-width');
+      map.addLayer(layer,before);
+    }
   }
   for(const id of ids) if(map.getLayer(id)) map.setLayoutProperty(id,'visibility',active?'visible':'none');
   return active && !!map.getLayer(STREET.asphalt);

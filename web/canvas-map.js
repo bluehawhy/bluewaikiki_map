@@ -1,10 +1,11 @@
 // A 2D renderer for devices that cannot create a WebGL 2 context.
 // It requests the same OpenFreeMap tiles and domestic lane data as the GL map.
-import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=blocks2';
-import {roadProfile} from './field-roads.js?v=map-0102';
-import {osmWayId, loadIndex} from './osm-lanes.js?v=canvas-1';
+import {INITIAL_VIEW, normalizeRoadStyleWidths} from './map.js?v=lanes3';
+import {preparePaint} from './road-paint.js?v=lanes3';
+import {roadProfile} from './field-roads.js?v=lanes3';
+import {osmWayId, loadIndex} from './osm-lanes.js?v=lanes3';
 import {labelOf,categoryOf} from './places.js?v=map-0102c';
-import {stepToward} from './field-view.js?v=blocks2';
+import {stepToward} from './field-view.js?v=lanes3';
 
 export async function loadCanvas() {
   const base='https://cdn.jsdelivr.net/npm/ol@10.6.1/';
@@ -24,17 +25,7 @@ export async function loadCanvas() {
   return {ol:window.ol,tiles:await response.json()};
 }
 
-// Offset each road fragment in projected metres, joining adjacent tangents.
-function parallel(geometry,offset,ol) {
-  const lines=geometry.getType()==='LineString'?[geometry.getCoordinates()]:geometry.getCoordinates();
-  return new ol.geom.MultiLineString(lines.map(line=>line.map(([x,y],i)=>{
-    const a=line[Math.max(0,i-1)], b=line[Math.min(line.length-1,i+1)];
-    const dx=b[0]-a[0],dy=b[1]-a[1],k=offset/(Math.hypot(dx,dy)||1);
-    return [x+dy*k,y-dx*k];
-  })));
-}
-
-export function canvasStyle(ol,feature,resolution,widths,record) {
+export function canvasStyle(ol,feature,resolution,widths,record,fit) {
   const {Style,Fill,Stroke,Text}=ol.style;
   const p=feature.getProperties(),g=feature.getGeometry();
   const z=Math.log2(78271.51696/resolution);
@@ -79,32 +70,16 @@ export function canvasStyle(ol,feature,resolution,widths,record) {
   if (!profile) return;
   const major=['motorway','trunk','primary','secondary','tertiary'].includes(p.class);
   const scale=widths.road/2;
-  if (z<16) {
-    const w=Math.max(1,(major?10:4)*2**((z-14)/2))*scale;
-    return [road(major?'#e1b975':'#c9d1d4',w+1.5,5),road(major?'#ffe098':'#fff',w,6)];
-  }
-  const m=scale/Math.cos(35*Math.PI/180);
-  const pixels=m/resolution;
-  const w=profile.asphalt*pixels;
-  const layers=[road('#c8d1d6',w+2*profile.sidewalk*pixels,5),road('#fafbf9',w+.48*pixels,6),
-    road(major?'#596878':'#82909d',w,7)];
-  const mark=(offset,color,width,dash)=>new Style({
-    geometry:parallel(g,offset*m,ol),zIndex:8,
-    stroke:new Stroke({color,width,lineDash:dash,lineCap:'butt',lineJoin:'round'}),
-  });
-  const one=['yes','true','1','-1'].includes(String(p.oneway));
-  const count=profile.lanes,mid=record?.forward?count-record.forward:Math.ceil(count/2);
-  if (major && p.ramp!==1) {
-    const edge=profile.asphalt/2-.38;
-    for (const dir of [-1,1]) layers.push(mark(dir*edge,'#f6f7f4',Math.max(.55,pixels*.15)));
-  }
-  if (major || record || p.lanes) for(let i=1;i<count;i++) {
-    const offset=(i-count/2)*(major?3.6:p.class==='service'?2.65:3.1);
-    const size=Math.max(.8,pixels*.15);
-    layers.push(!one && i===mid ? mark(offset,'#ffcb48',size*widths.center) :
-      mark(offset,'#fff',size,[6*size,5*size]));
-  }
-  return layers;
+  const overview=Math.max(1,(major?10:4)*2**((z-14)/2))*scale;
+  const t=Math.max(0,Math.min(1,z-15));
+  if(!t)return [road(major?'#e1b975':'#c9d1d4',overview+1.5,5),road(major?'#ffe098':'#fff',overview,6)];
+  const pixels=1/(Math.cos(35*Math.PI/180)*resolution);
+  const w=overview*(1-t)+(fit?.width??profile.asphalt*scale)*pixels*t;
+  const grey=major?[89,104,120]:[130,144,157];
+  const start=major?[255,224,152]:[255,255,255];
+  const color=grey.map((c,i)=>Math.round(start[i]+(c-start[i])*t));
+  return [road('#c8d1d6',w+2*profile.sidewalk*scale*pixels*t,5),road('#fafbf9',w+.48*scale*pixels*t,6),
+    road(color,w,7)];
 }
 
 export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onReady,onFeatureSelect,onError}) {
@@ -118,11 +93,24 @@ export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onRead
     maxZoom:tiles.maxzoom,wrapX:false,transition:0,
     attributions:'<a href="https://openfreemap.org/">OpenFreeMap</a> · © OpenMapTiles · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
   });
-  let widths=normalizeRoadStyleWidths(roadStyleWidths),index,loaded=false;
+  let widths=normalizeRoadStyleWidths(roadStyleWidths),index,loaded=false,fit=new Map();
   const record=f=>index?.get(osmWayId(f.getId()));
   const layer=new ol.layer.VectorTile({source,declutter:true,renderMode:'vector',
-    style:(f,res)=>canvasStyle(ol,f,res,widths,record(f))});
-  const scene=new ol.Map({target,view,layers:[layer],
+    style:(f,res)=>canvasStyle(ol,f,res,widths,record(f),fit.get(f.getId()))});
+  const markings=new ol.source.Vector();
+  const stripes=new ol.layer.Vector({source:markings,updateWhileAnimating:true,updateWhileInteracting:true,
+    style:(f,res)=>{
+      const z=Math.log2(78271.51696/res);
+      if(z<=15)return;
+      const center=f.get('kind')==='center';
+      const alpha=Math.min(.94,(z-15)*(center?.82:.53));
+      return new ol.style.Style({stroke:new ol.style.Stroke({
+        color:center?[255,202,70,alpha]:[247,250,252,alpha],
+        width:Math.max(.65,.15/(res*Math.cos(35*Math.PI/180)))*(center?widths.center:1),
+        lineJoin:'round',lineCap:'butt',
+      })});
+    }});
+  const scene=new ol.Map({target,view,layers:[layer,stripes],
     interactions:ol.interaction.defaults.defaults({pinchRotate:true,pinchZoom:true}),controls:[
     new ol.control.ScaleLine({minWidth:55}),new ol.control.Attribution({collapsible:true,collapsed:true}),
   ]});
@@ -159,6 +147,18 @@ export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onRead
       return layer.getFeaturesInExtent(extent).filter(f=>f.get('layer')===opts.sourceLayer).map(data);
     },
   };
+  const paint=preparePaint(()=>{
+    if(map.getZoom()<14.5)return;
+    return {center:center(),container:target,zoom:map.getZoom(),features:map.querySourceFeatures(null,{sourceLayer:'transportation'}),scale:widths.road/2};
+  },result=>{
+    fit=result.fit;
+    markings.clear(true);
+    markings.addFeatures(geo.readFeatures(result.data,{featureProjection:'EPSG:3857'}));
+    layer.changed();
+  });
+  source.on('tileloadend',paint.queue);
+  scene.on('moveend',paint.queue);
+  scene.once('rendercomplete',paint.queue);
   function marker(element) {
     const overlay=new ol.Overlay({element,positioning:'center-center',stopEvent:false});
     return {setLngLat(point){overlay.setPosition(fromLonLat(point));return this;},
@@ -169,7 +169,7 @@ export function createCanvasMap({lib:{ol,tiles},container,roadStyleWidths,onRead
     walk:metres=>map.easeTo({center:stepToward(center(),map.getBearing(),metres)}),
   };
   return {map,field,marker,clearFeatureSelection(){},is3DEnabled:()=>false,
-    getRoadStyleWidths:()=>widths,setRoadStyleWidths(next){widths=normalizeRoadStyleWidths({...widths,...next});layer.changed();return widths;},
+    getRoadStyleWidths:()=>widths,setRoadStyleWidths(next){widths=normalizeRoadStyleWidths({...widths,...next});paint.queue();layer.changed();stripes.changed();return widths;},
     reset:()=>map.easeTo({...INITIAL_VIEW,bearing:0}),
     zoomIn:()=>map.easeTo({zoom:map.getZoom()+1}),zoomOut:()=>map.easeTo({zoom:map.getZoom()-1})};
 }

@@ -1,9 +1,9 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {solidBuildings} from './road-visibility.js?v=blocks2';
+import {solidBuildings} from './road-visibility.js?v=lanes3';
 // Window geometry is illustrative: real footprints, synthetic window placement.
 // Render thin outward strips as ordinary extrusions so the building depth buffer
 // hides windows on the far wall. No canvas over the map or new remote assets.
-import {NIGHT_SIGN_COLORS} from './field-curb-reflection.js?v=20261219-curb';
+import {NIGHT_SIGN_COLORS} from './field-curb-reflection.js?v=lanes3';
 export const FACADE_ID = 'bw-field-window-glass';
 const SOURCE = 'bw-field-facades';
 const METRES = 111195;

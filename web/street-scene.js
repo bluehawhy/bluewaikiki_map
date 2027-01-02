@@ -1,5 +1,5 @@
 import {buildingLevels} from './building-height.js?v=level1';
-import {roadProfile} from './field-roads.js?v=street-20261217f';
+import {roadProfile} from './field-roads.js?v=lanes3';
 
 const radians = Math.PI / 180;
 export const mercator = ({lng,lat}) => [
@@ -107,7 +107,7 @@ export function streetScene(center, roads, buildings) {
   });
   for(const s of segments.slice(0,650)) {
     const {x,z,tx,tz,len,major,one,profile,seed}=s;
-    const half=profile.asphalt/2, lanes=profile.lanes, lane=major?3.6:3.1;
+    const half=profile.asphalt/2, lanes=profile.lanes, lane=Math.min(major?3.6:3.1,(profile.asphalt-.8)/lanes);
     const point=(t,r)=>[x+t*tx+r*tz,z+t*tz-r*tx];
     const junction=node=>nodes.get(node).filter(other=>other!==s &&
       Math.abs(tx*other.tz-tz*other.tx)>.4).reduce((w,o)=>Math.max(w,o.profile.asphalt/2),0);

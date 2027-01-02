@@ -43,7 +43,9 @@ export function enrichedRoads(map) {
     if(osmWayId(f.id)===null || !map.getFeatureState) return f;
     if(!seen.has(f.id))seen.set(f.id,map.getFeatureState({source:SOURCE,sourceLayer:SOURCE_LAYER,id:f.id}));
     const state=seen.get(f.id);
-    return state?.bwLanes?{geometry:f.geometry,id:f.id,properties:{...f.properties,lanes:state.bwLanes}}:f;
+    if(!state?.bwLanes && !state?.bwFit)return f;
+    return {geometry:f.geometry,id:f.id,properties:{...f.properties,
+      lanes:state.bwDrawLanes??state.bwLanes,bwWidth:state.bwFit}};
   });
 }
 export async function loadIndex() {
@@ -67,7 +69,7 @@ export function attachOsmLanes(map) {
   let active=false,index,timer,seen=new Set(),style;
   const refresh=()=>{
     timer=undefined;
-    if(!active || !index || !map.getSource(SOURCE))return;
+    if(!active || !index || map.isMoving?.() || !map.getSource(SOURCE))return;
     const currentIds=new Set();
     for(const f of map.querySourceFeatures(SOURCE,{sourceLayer:SOURCE_LAYER})){
       const row=index.get(osmWayId(f.id));
@@ -83,7 +85,7 @@ export function attachOsmLanes(map) {
     seen=currentIds;
   };
   const queue=()=>{if(active && timer===undefined)timer=setTimeout(refresh,75);};
-  const tiles=e=>{if(e.sourceId===SOURCE)queue();};
+  const tiles=e=>{if(e.sourceId===SOURCE && e.sourceDataType==='content')queue();};
   function setActive(value) {
     active=value;
     if(!map.setFeatureState || !map.querySourceFeatures) return;
